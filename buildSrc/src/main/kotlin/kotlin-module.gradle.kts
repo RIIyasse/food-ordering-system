@@ -24,3 +24,15 @@ publishing {
         }
     }
 }
+
+// Print where this module's jar is at the end of `build` (Gradle has no Maven-style reactor summary).
+tasks.named("build") {
+    // Local values (not script-level ones) so the action does not capture the script object,
+    // which the configuration cache cannot store.
+    val moduleSummary = "${project.name} ${project.version}"
+    val jarFile = project.tasks.named<Jar>("jar").flatMap { it.archiveFile }
+    val buildRootDir = project.rootDir
+    doLast {
+        println("Built $moduleSummary -> ${jarFile.get().asFile.relativeTo(buildRootDir)}")
+    }
+}
