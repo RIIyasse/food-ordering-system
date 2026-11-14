@@ -1,3 +1,5 @@
+rootProject.name = "foodOrderingSystem"
+
 // The settings file is the entry point of every Gradle build.
 // Its primary purpose is to define the subprojects.
 // It is also used for some aspects of project-wide configuration, like managing plugins, dependencies, etc.
@@ -15,11 +17,18 @@ plugins {
     // Use the Foojay Toolchains plugin to automatically download JDKs required by subprojects.
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
+// Type-safe project accessors: depend on modules as `projects.orderService.orderDomain.orderDomainCore`
+// instead of path strings, so a typo fails when the build script compiles.
+enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
-// Include the `app` and `utils` subprojects in the build.
-// If there are changes in only one of the projects, Gradle will rebuild only the one that has changed.
-// Learn more about structuring projects with Gradle - https://docs.gradle.org/8.7/userguide/multi_project_builds.html
-include(":app")
-include(":utils")
-
-rootProject.name = "foodOrderingSystem"
+// order-service and order-domain are aggregators: they group modules but produce no jar
+// (like a Maven parent with <packaging>pom</packaging>).
+include(":order-service")
+include(":order-service:order-bom")
+include(":order-service:order-domain")
+include(":order-service:order-domain:order-domain-core")
+include(":order-service:order-domain:order-application-service")
+include(":order-service:order-application")
+include(":order-service:order-dataaccess")
+include(":order-service:order-messaging")
+include(":order-service:order-container")
