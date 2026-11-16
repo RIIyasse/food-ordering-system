@@ -6,9 +6,16 @@
 kotlin = "2.4.21"
 junit = "6.0.0"
 assertj = "3.27.7"
+springBoot = "4.1.2"
 
 [libraries]
 kotlinGradlePlugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
 junitBom = { module = "org.junit:junit-bom", version.ref = "junit" }
 assertjBom = { module = "org.assertj:assertj-bom", version.ref = "assertj" }
 assertjCore = { module = "org.assertj:assertj-core" }
+# Spring Boot BOM: manages versions of every Spring Boot starter (and of slf4j/logback), so starters need no version.
+springBootBom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "springBoot" }
+springBootStarterLogging = { module = "org.springframework.boot:spring-boot-starter-logging" }
+springBootStarterValidation = { module = "org.springframework.boot:spring-boot-starter-validation" }
+# Spring Framework modules are versioned by the Spring Boot BOM too.
+springTx = { module = "org.springframework:spring-tx" }

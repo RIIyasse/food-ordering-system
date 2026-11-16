@@ -7,7 +7,7 @@ package com.ilyasse.foodordering.common.domain.ddd
  * The id is required at construction: generate it in the application (UUID, ULID...)
  * rather than relying on the database, so an entity is never in a "no id yet" state.
  */
-abstract class DDDEntity<ID: Identifier<*>> (val id: ID) {
+abstract class DDDEntity<ID: Identifier<*>> (open var id: ID) {
 
     final override fun equals(other: Any?): Boolean {
         if (this === other) return true

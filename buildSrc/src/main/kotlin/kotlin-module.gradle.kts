@@ -12,6 +12,11 @@ plugins {
 val libs = extensions.getByType<VersionCatalogsExtension>().named("libs")
 
 dependencies {
+    // Spring Boot BOM for main and test code (like a Maven parent's <dependencyManagement>).
+    implementation(platform(libs.findLibrary("springBootBom").get()))
+    // SLF4J API + Logback, with JUL/Log4j bridged to SLF4J. Every module can log with org.slf4j.LoggerFactory.
+    implementation(libs.findLibrary("springBootStarterLogging").get())
+
     testImplementation(platform(libs.findLibrary("junitBom").get()))
     testImplementation(kotlin("test"))
     testImplementation(platform(libs.findLibrary("assertjBom").get()))
