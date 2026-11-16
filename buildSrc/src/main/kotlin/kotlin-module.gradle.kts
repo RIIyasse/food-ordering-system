@@ -14,6 +14,8 @@ val libs = extensions.getByType<VersionCatalogsExtension>().named("libs")
 dependencies {
     testImplementation(platform(libs.findLibrary("junitBom").get()))
     testImplementation(kotlin("test"))
+    testImplementation(platform(libs.findLibrary("assertjBom").get()))
+    testImplementation(libs.findLibrary("assertjCore").get()) // assertThat(...) fluent assertions
 }
 
 publishing {

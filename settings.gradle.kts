@@ -32,3 +32,7 @@ include(":order-service:order-application")
 include(":order-service:order-dataaccess")
 include(":order-service:order-messaging")
 include(":order-service:order-container")
+
+// common is an aggregator too: it groups the modules shared by every service.
+include(":common")
+include(":common:common-domain")

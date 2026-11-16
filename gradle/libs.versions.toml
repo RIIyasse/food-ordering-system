@@ -5,7 +5,10 @@
 [versions]
 kotlin = "2.4.21"
 junit = "6.0.0"
+assertj = "3.27.7"
 
 [libraries]
 kotlinGradlePlugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
 junitBom = { module = "org.junit:junit-bom", version.ref = "junit" }
+assertjBom = { module = "org.assertj:assertj-bom", version.ref = "assertj" }
+assertjCore = { module = "org.assertj:assertj-core" }
