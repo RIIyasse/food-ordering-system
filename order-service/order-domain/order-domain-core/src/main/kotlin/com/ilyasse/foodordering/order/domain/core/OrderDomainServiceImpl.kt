@@ -33,9 +33,12 @@ class OrderDomainServiceImpl : OrderDomainService {
             restaurant.products.forEach { restaurantProduct ->
                 val currentProduct = orderItem.product
                 if (currentProduct == restaurantProduct) {
+                    // The restaurant's own products always carry a name and price; a missing one is bad data.
                     currentProduct.updateWithConfirmedNameAndPrice(
-                        restaurantProduct.name,
+                        restaurantProduct.name
+                            ?: throw OrderDomainException("Product ${restaurantProduct.id.value} has no name in restaurant ${restaurant.id.value}"),
                         restaurantProduct.price
+                            ?: throw OrderDomainException("Product ${restaurantProduct.id.value} has no price in restaurant ${restaurant.id.value}")
                     )
                 }
             }

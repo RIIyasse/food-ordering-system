@@ -8,33 +8,26 @@ import com.ilyasse.foodordering.order.domain.core.valueobject.StreetAddress
 import com.ilyasse.foodordering.order.domain.core.valueobject.TrackingID
 
 class Order(
-    id: OrderID,
     val customerID: CustomerID,
     val restaurantID: RestaurantID,
     val streetAddress: StreetAddress,
     val price: Money,
     val orderItems: List<OrderItem>,
-    var trackingID: TrackingID,
-    var orderStatus: OrderStatus,
+    id: OrderID = OrderID.new(),
+    var trackingID: TrackingID = TrackingID.new(),
+    var orderStatus: OrderStatus = OrderStatus.PENDING,
     var failureMessages: MutableList<String> = mutableListOf()
 ) : AggregateRoot<OrderID>(id) {
 
+    // id and trackingID are generated once, by the constructor defaults.
     fun initializeOrder() {
-        this.id = OrderID.new()
-        this.trackingID = TrackingID.new()
         orderStatus = OrderStatus.PENDING
         initializeOrderItems()
     }
 
     fun validateOrder() {
-        validateInitialOrder()
         validateTotalPrice()
         validateItemsPrice()
-    }
-
-    private fun validateInitialOrder() {
-        if (orderStatus != null || id != null)
-            throw OrderDomainException("Order is not in correct state for initialization");
     }
 
     private fun validateTotalPrice() {
@@ -60,7 +53,7 @@ class Order(
     private fun initializeOrderItems() {
         var itemId: Long = 1;
         for (item in orderItems) {
-            item.initializeOrderItem(id, OrderItemID(itemId++))
+            item.initializeOrderItem(OrderItemID(itemId++))
         }
     }
 

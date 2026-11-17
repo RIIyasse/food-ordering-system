@@ -1,3 +1,8 @@
+pluginManagement {
+    plugins {
+        kotlin("plugin.spring") version "2.4.21"
+    }
+}
 rootProject.name = "foodOrderingSystem"
 
 // The settings file is the entry point of every Gradle build.

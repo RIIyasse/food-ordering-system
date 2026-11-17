@@ -7,7 +7,9 @@ import com.ilyasse.foodordering.order.domain.core.valueobject.Product
 
 class Restaurant(
     id: RestaurantID,
-    val products: MutableList<Product>,
-    val active: Boolean
+    val products: MutableList<Product> = mutableListOf(),
+    // Defaults to false so a Restaurant built from a request (not loaded from the restaurant's data)
+    // is never mistaken for an active one.
+    val active: Boolean = false
 ) : AggregateRoot<RestaurantID>(id) {
 }
