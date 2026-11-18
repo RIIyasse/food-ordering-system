@@ -1,3 +1,29 @@
+// One HTML test report for every module:
+//   ./gradlew testAggregateTestReport
+// Runs each module's tests, then writes build/reports/tests/test/aggregated-results/index.html.
+plugins {
+    base                      // the aggregate report needs the root's build directory and lifecycle tasks
+    `test-report-aggregation`
+}
+
+dependencies {
+    // Every module with code. Parent folders (common, order-service, order-domain) have no variants to
+    // aggregate and would fail the resolution; a new module is picked up as soon as it has a src folder.
+    subprojects.filter { it.file("src").isDirectory }.forEach { testReportAggregation(project(it.path)) }
+}
+
+// Every module is listed above, so there is no need to walk their dependencies. Walking them would also
+// fail: the Spring libraries take their versions from each module's BOM, which does not apply here.
+configurations.aggregateTestReportResults { isTransitive = false }
+
+reporting {
+    reports {
+        register<AggregateTestReport>("testAggregateTestReport") {
+            testSuiteName = "test" // the default `test` task of each module
+        }
+    }
+}
+
 // Module dependency graph (main code only; test dependencies are left out).
 //   ./gradlew moduleGraph
 // Writes build/reports/module-graph/module-graph.md (Mermaid: renders on GitHub/GitLab and in IntelliJ's Markdown preview)
