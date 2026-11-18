@@ -20,7 +20,7 @@ This project is a multi-module build. It currently contains the `order-service` 
 `order-domain` (`order-domain-core`, `order-application-service`), `order-application`, `order-dataaccess`,
 `order-messaging`, `order-container` and the `order-bom` bill of materials.
 Module versions are declared in `order-service/gradle.properties`.
-The shared build logic was extracted to convention plugins located in `buildSrc`.
+The shared build logic was extracted to convention plugins located in the `build-logic` included build (shared with `infrastructure`).
 
 This project uses a version catalog (see `gradle/libs.versions.toml`) to declare and version dependencies
 and both a build cache and a configuration cache (see `gradle.properties`).

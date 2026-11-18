@@ -1,14 +1,14 @@
 // Shared setup for every publishable Kotlin library module (like a Maven parent POM's <build>).
-package buildsrc.convention
+package buildlogic.convention
 
 plugins {
-    id("buildsrc.convention.kotlin-jvm")        // Kotlin plugin, Java toolchain, JUnit platform
-    id("buildsrc.convention.module-versioning") // version from the parent gradle.properties
+    id("buildlogic.convention.kotlin-jvm")        // Kotlin plugin, Java toolchain, JUnit platform
+    id("buildlogic.convention.module-versioning") // version from the parent gradle.properties
     `java-library`                              // adds the `api(...)` configuration
     `maven-publish`
 }
 
-// Version catalogs are not generated as `libs` accessors inside buildSrc plugins, so look it up by name.
+// Version catalogs are not generated as `libs` accessors inside build-logic plugins, so look it up by name.
 val libs = extensions.getByType<VersionCatalogsExtension>().named("libs")
 
 dependencies {

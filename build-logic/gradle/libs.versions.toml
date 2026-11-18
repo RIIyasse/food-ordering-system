@@ -1,3 +1,5 @@
+# Version catalog shared by every build of the project (the main build and infrastructure) - the single place
+# for library versions, like a Maven parent POM's <dependencyManagement>.
 # Version catalog is a central place for you to declare and version dependencies
 # https://docs.gradle.org/current/userguide/platforms.html#sub:version-catalog
 # https://docs.gradle.org/current/userguide/platforms.html#sub::toml-dependencies-format
@@ -8,6 +10,10 @@ junit = "6.0.0"
 assertj = "3.27.7"
 springBoot = "4.1.2"
 mockitoKotlin = "6.4.0"
+# Kafka versions of the course (spring-kafka is still raised to the Spring Boot BOM's version, see below).
+springKafka = "2.8.2"
+kafkaAvroSerializer = "7.0.1"
+avro = "1.11.0"
 
 [libraries]
 kotlinGradlePlugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
@@ -27,3 +33,9 @@ mockitoCore = { module = "org.mockito:mockito-core" }
 mockitoJunitJupiter = { module = "org.mockito:mockito-junit-jupiter" }
 # Not managed by the Spring Boot BOM, so it needs an explicit version.
 mockitoKotlin = { module = "org.mockito.kotlin:mockito-kotlin", version.ref = "mockitoKotlin" }
+# Kafka, used by the infrastructure kafka modules. Modules add them without a version, e.g. `implementation(libs.springKafka)`.
+# spring-kafka is also managed by the Spring Boot BOM, and Gradle keeps the higher version, so 4.x wins over 2.8.2.
+springKafka = { module = "org.springframework.kafka:spring-kafka", version.ref = "springKafka" }
+# Hosted on the Confluent repository (declared in each build's settings.gradle.kts), not on Maven Central.
+kafkaAvroSerializer = { module = "io.confluent:kafka-avro-serializer", version.ref = "kafkaAvroSerializer" }
+avro = { module = "org.apache.avro:avro", version.ref = "avro" }

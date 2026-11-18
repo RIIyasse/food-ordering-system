@@ -4,7 +4,7 @@
 plugins {
     `java-platform`
     `maven-publish`
-    id("buildsrc.convention.module-versioning")
+    id("buildlogic.convention.module-versioning")
 }
 
 dependencies {

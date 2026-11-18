@@ -1,4 +1,6 @@
 pluginManagement {
+    // Convention plugins (buildlogic.convention.*) shared with the infrastructure build.
+    includeBuild("build-logic")
     plugins {
         kotlin("plugin.spring") version "2.4.21"
     }
@@ -15,6 +17,23 @@ dependencyResolutionManagement {
     @Suppress("UnstableApiUsage")
     repositories {
         mavenCentral()
+        // Confluent artifacts are not on Maven Central. Needed here too: a module that depends on an infrastructure
+        // Kafka module resolves its transitive dependencies (kafka-avro-serializer, ...) with this build's repositories.
+        maven("https://packages.confluent.io/maven/") {
+            name = "confluent"
+            // Only look up Confluent artifacts here: the io.confluent groups, plus Confluent's own
+            // builds of Apache Kafka (versions ending in -ccs, e.g. kafka-clients:7.0.1-ccs).
+            content {
+                includeGroupByRegex("io\\.confluent(\\..*)?")
+                includeVersionByRegex("org\\.apache\\.kafka", ".*", ".*-ccs")
+            }
+        }
+    }
+    // Shared version catalog, also used by the infrastructure build.
+    versionCatalogs {
+        create("libs") {
+            from(files("build-logic/gradle/libs.versions.toml"))
+        }
     }
 }
 
@@ -41,3 +60,8 @@ include(":order-service:order-container")
 // common is an aggregator too: it groups the modules shared by every service.
 include(":common")
 include(":common:common-domain")
+
+// infrastructure is a separate Gradle build with its own settings, versions and modules (kafka and its modules).
+// Including it lets modules here depend on its modules by coordinates, e.g.
+// `implementation("com.ilyasse.foodordering:kafka-producer")`, and Gradle builds them from source.
+includeBuild("infrastructure")

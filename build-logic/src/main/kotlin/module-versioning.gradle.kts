@@ -4,7 +4,7 @@
 //
 // The files are read explicitly because Gradle 9.x deprecated (and Gradle 10 removes) the implicit
 // lookup of properties declared in a parent project's gradle.properties.
-package buildsrc.convention
+package buildlogic.convention
 
 import java.util.Properties
 

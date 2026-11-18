@@ -40,3 +40,8 @@ bin/
 
 ### Mac OS ###
 .DS_Store
+### Docker volumes ###
+# Data written by the Kafka and ZooKeeper containers: keep the mounted folders (via .gitkeep), not their contents.
+infrastructure/docker-compose/volumes/**
+!infrastructure/docker-compose/volumes/**/
+!infrastructure/docker-compose/volumes/**/.gitkeep

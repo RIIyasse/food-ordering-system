@@ -1,3 +1,3 @@
 plugins {
-    id("buildsrc.convention.kotlin-module")
+    id("buildlogic.convention.kotlin-module")
 }
