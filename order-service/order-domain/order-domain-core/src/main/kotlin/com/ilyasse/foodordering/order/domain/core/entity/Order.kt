@@ -16,6 +16,7 @@ class Order(
     id: OrderID = OrderID.new(),
     var trackingID: TrackingID = TrackingID.new(),
     var orderStatus: OrderStatus = OrderStatus.PENDING,
+    var orderPreferences: OrderPreferences? = null,
     var failureMessages: MutableList<String> = mutableListOf()
 ) : AggregateRoot<OrderID>(id) {
 
@@ -89,4 +90,7 @@ class Order(
             this.failureMessages = failureMessages;
     }
 
+    fun updateOrderPreferences(orderPreferences: OrderPreferences) {
+        this.orderPreferences = orderPreferences
+    }
 }

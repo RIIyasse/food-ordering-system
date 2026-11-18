@@ -1,7 +1,9 @@
 package com.ilyasse.foodordering.order.application.service
 
+import com.ilyasse.foodordering.common.domain.valueobject.OrderPreferences
 import com.ilyasse.foodordering.order.application.service.dto.create.CreateOrderCommand
 import com.ilyasse.foodordering.order.application.service.mapper.OrderDataMapper
+import com.ilyasse.foodordering.order.application.service.ports.output.ai.OrderNoteInterpreter
 import com.ilyasse.foodordering.order.application.service.ports.output.repository.CustomerRepository
 import com.ilyasse.foodordering.order.application.service.ports.output.repository.OrderRepository
 import com.ilyasse.foodordering.order.application.service.ports.output.repository.RestaurantRepository
@@ -16,13 +18,14 @@ import org.springframework.transaction.annotation.Transactional
 import java.util.*
 
 @Component
-class OrderCreateHelper (
+class OrderCreateHelper(
     private val orderDomainService: OrderDomainServiceImpl,
     private val orderRepository: OrderRepository,
     private val customerRepository: CustomerRepository,
     private val restaurantRepository: RestaurantRepository,
-    private val orderDataMapper: OrderDataMapper
-    ) {
+    private val orderDataMapper: OrderDataMapper,
+    private val orderNoteInterpreter: OrderNoteInterpreter
+) {
 
 
     private val logger = LoggerFactory.getLogger(javaClass)
@@ -32,9 +35,21 @@ class OrderCreateHelper (
         checkCustomer(createOrderCommand.customerID)
         val restaurant = checkRestaurant(createOrderCommand)
         val order = orderDataMapper.createOrderCommandToOrder(createOrderCommand)
-        val orderCreatedEvent : OrderCreatedEvent = orderDomainService.validateAndInitiateOrder(order, restaurant)
+        updateOrderPreferences(createOrderCommand, order)
+        val orderCreatedEvent: OrderCreatedEvent = orderDomainService.validateAndInitiateOrder(order, restaurant)
         saveOrder(order)
         return orderCreatedEvent;
+    }
+
+    private fun updateOrderPreferences(
+        createOrderCommand: CreateOrderCommand,
+        order: Order
+    ) {
+        if (createOrderCommand.orderNotes.isNullOrBlank()) return
+
+        runCatching { orderNoteInterpreter.interpret(createOrderCommand.orderNotes) }
+            .onSuccess { order.updateOrderPreferences(it) }
+            .onFailure { logger.warn("Failed to interpret order notes for order {}, skipping preferences", order.id, it) }
     }
 
     private fun checkCustomer(customerID: UUID) {
@@ -62,7 +77,6 @@ class OrderCreateHelper (
         return orderResult;
 
     }
-
 
 
 }

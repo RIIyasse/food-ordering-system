@@ -16,4 +16,5 @@ data class CreateOrderCommand(
     @field:NotNull val price: BigDecimal,
     @field:NotEmpty val items: List<@Valid OrderItemDTO>,
     @field:NotNull @field:Valid val address: OrderAddress,
+    val orderNotes : String? = null
 )
