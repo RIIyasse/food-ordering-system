@@ -23,7 +23,10 @@ assertjBom = { module = "org.assertj:assertj-bom", version.ref = "assertj" }
 assertjCore = { module = "org.assertj:assertj-core" }
 # Spring Boot BOM: manages versions of every Spring Boot starter (and of slf4j/logback), so starters need no version.
 springBootBom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "springBoot" }
+springBootStarter = { module = "org.springframework.boot:spring-boot-starter" } # core starter: auto-configuration, @ConfigurationProperties, logging
 springBootStarterLogging = { module = "org.springframework.boot:spring-boot-starter-logging" }
+# Needed by Spring for Kotlin classes (constructor parameter names, default values, nullability). Version from the Kotlin BOM in Spring Boot's BOM.
+kotlinReflect = { module = "org.jetbrains.kotlin:kotlin-reflect" }
 springBootStarterValidation = { module = "org.springframework.boot:spring-boot-starter-validation" }
 # Spring Framework modules are versioned by the Spring Boot BOM too.
 springTx = { module = "org.springframework:spring-tx" }
