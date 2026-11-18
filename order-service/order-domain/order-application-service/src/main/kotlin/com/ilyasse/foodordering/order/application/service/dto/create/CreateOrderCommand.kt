@@ -14,6 +14,6 @@ data class CreateOrderCommand(
     @field:NotNull val customerID: UUID,
     @field:NotNull val restaurantID: UUID,
     @field:NotNull val price: BigDecimal,
-    @field:NotEmpty @field:Valid val items: List<OrderItemDTO>,
+    @field:NotEmpty val items: List<@Valid OrderItemDTO>,
     @field:NotNull @field:Valid val address: OrderAddress,
 )

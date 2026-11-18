@@ -22,7 +22,7 @@ class OrderDomainServiceImpl : OrderDomainService {
         order.validateOrder()
         order.initializeOrder()
         log.info("Order with id: {} is initiated", order.id.value);
-        return OrderCreatedEvent(order.id)
+        return OrderCreatedEvent(order.id, order)
     }
 
     private fun setOrderProductInformation(

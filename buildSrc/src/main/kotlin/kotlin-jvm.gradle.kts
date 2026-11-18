@@ -25,5 +25,14 @@ tasks.withType<Test>().configureEach {
             TestLogEvent.PASSED,
             TestLogEvent.SKIPPED
         )
+        // Same events when Gradle runs at the "warn" level (org.gradle.logging.level in gradle.properties),
+        // otherwise PASSED/SKIPPED/FAILED lines would be hidden too.
+        warn {
+            events(
+                TestLogEvent.FAILED,
+                TestLogEvent.PASSED,
+                TestLogEvent.SKIPPED
+            )
+        }
     }
 }

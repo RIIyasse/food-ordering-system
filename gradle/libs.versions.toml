@@ -7,6 +7,7 @@ kotlin = "2.4.21"
 junit = "6.0.0"
 assertj = "3.27.7"
 springBoot = "4.1.2"
+mockitoKotlin = "6.4.0"
 
 [libraries]
 kotlinGradlePlugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
@@ -19,3 +20,9 @@ springBootStarterLogging = { module = "org.springframework.boot:spring-boot-star
 springBootStarterValidation = { module = "org.springframework.boot:spring-boot-starter-validation" }
 # Spring Framework modules are versioned by the Spring Boot BOM too.
 springTx = { module = "org.springframework:spring-tx" }
+# Test libraries, versioned by the Spring Boot BOM.
+springBootStarterTest = { module = "org.springframework.boot:spring-boot-starter-test" }
+mockitoCore = { module = "org.mockito:mockito-core" }
+mockitoJunitJupiter = { module = "org.mockito:mockito-junit-jupiter" }
+# Not managed by the Spring Boot BOM, so it needs an explicit version.
+mockitoKotlin = { module = "org.mockito.kotlin:mockito-kotlin", version.ref = "mockitoKotlin" }

@@ -7,6 +7,7 @@ import com.ilyasse.foodordering.order.application.service.dto.create.CreateOrder
 import com.ilyasse.foodordering.order.application.service.dto.create.CreateOrderResponse
 import com.ilyasse.foodordering.order.application.service.dto.create.OrderAddress
 import com.ilyasse.foodordering.order.application.service.dto.create.OrderItemDTO
+import com.ilyasse.foodordering.order.application.service.dto.track.TrackOrderResponse
 import com.ilyasse.foodordering.order.domain.core.entity.Order
 import com.ilyasse.foodordering.order.domain.core.entity.OrderItem
 import com.ilyasse.foodordering.order.domain.core.entity.Restaurant
@@ -55,4 +56,12 @@ class OrderDataMapper {
 
     private fun orderAddressToStreetAddress(address: OrderAddress): StreetAddress =
         StreetAddress(street = address.street, city = address.city, postalCode = address.postalCode)
+
+    fun orderToTrackOrderResponse(orderResult: Order): TrackOrderResponse {
+        return TrackOrderResponse(
+            orderResult.trackingID.value,
+            orderResult.orderStatus,
+            orderResult.failureMessages
+        )
+    }
 }
