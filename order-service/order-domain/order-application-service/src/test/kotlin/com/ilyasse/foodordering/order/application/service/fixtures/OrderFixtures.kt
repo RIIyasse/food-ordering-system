@@ -2,7 +2,9 @@ package com.ilyasse.foodordering.order.application.service.fixtures
 
 import com.ilyasse.foodordering.common.domain.valueobject.CustomerID
 import com.ilyasse.foodordering.common.domain.valueobject.Money
+import com.ilyasse.foodordering.common.domain.valueobject.OrderPreferences
 import com.ilyasse.foodordering.common.domain.valueobject.RestaurantID
+import com.ilyasse.foodordering.common.domain.valueobject.SpiceLevel
 import com.ilyasse.foodordering.order.application.service.dto.create.CreateOrderCommand
 import com.ilyasse.foodordering.order.application.service.dto.create.OrderAddress
 import com.ilyasse.foodordering.order.application.service.dto.create.OrderItemDTO
@@ -33,6 +35,16 @@ fun product(name: String, price: String, id: UUID = UUID.randomUUID()): Product 
     Product(ProductID(id), name, Money(price))
 
 fun customer(id: UUID = UUID.randomUUID()): Customer = Customer(CustomerID(id))
+
+/** What the note interpreter would return for notes like "no onions, extra spicy, leave at the door". */
+fun orderPreferences(
+    removeIngredients: List<String> = listOf("onions"),
+    addIngredients: List<String> = emptyList(),
+    spiceLevel: SpiceLevel = SpiceLevel.HIGH,
+    specialInstructions: String = "",
+    deliveryInstructions: String = "leave at the door",
+): OrderPreferences =
+    OrderPreferences(removeIngredients, addIngredients, spiceLevel, specialInstructions, deliveryInstructions)
 
 @OrderTestDsl
 class RestaurantBuilder {
@@ -67,6 +79,9 @@ class CreateOrderCommandBuilder {
     /** The order's total. When not set, it is the sum of the items' subtotals. */
     var totalPrice: String? = null
 
+    /** Free-text notes from the customer, read by the order note interpreter. */
+    var orderNotes: String? = null
+
     private var address: OrderAddress = OrderAddressBuilder().build()
     private val items = mutableListOf<OrderItemDTO>()
 
@@ -95,6 +110,7 @@ class CreateOrderCommandBuilder {
         price = totalPrice?.let(::BigDecimal) ?: items.sumOf { it.subTotal },
         items = items.toList(),
         address = address,
+        orderNotes = orderNotes,
     )
 }
 

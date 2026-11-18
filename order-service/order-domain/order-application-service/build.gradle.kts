@@ -12,7 +12,7 @@ dependencies {
     implementation(libs.springBootStarterValidation) // Jakarta Bean Validation (@Valid, @NotNull, ...) with Hibernate Validator
     implementation(libs.springTx)                    // @Transactional
     testImplementation(kotlin("test"))
-    testImplementation(libs.springBootStarterTest)   // JUnit, AssertJ, Spring test context support
+    testImplementation(libs.junitJupiterParams)      // @ParameterizedTest
     testImplementation(libs.mockitoCore)             // mock(), when(), verify()
     testImplementation(libs.mockitoJunitJupiter)     // @ExtendWith(MockitoExtension::class), @Mock
     testImplementation(libs.mockitoKotlin)           // whenever(), any<T>(), mock<T>() Kotlin-friendly API
