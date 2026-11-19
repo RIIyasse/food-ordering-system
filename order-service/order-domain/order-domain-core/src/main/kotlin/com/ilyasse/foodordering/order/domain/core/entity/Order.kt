@@ -10,7 +10,7 @@ import com.ilyasse.foodordering.order.domain.core.valueobject.TrackingID
 class Order(
     val customerID: CustomerID,
     val restaurantID: RestaurantID,
-    val streetAddress: StreetAddress,
+    val streetAddress: StreetAddress?,
     val price: Money,
     val orderItems: List<OrderItem>,
     id: OrderID = OrderID.new(),

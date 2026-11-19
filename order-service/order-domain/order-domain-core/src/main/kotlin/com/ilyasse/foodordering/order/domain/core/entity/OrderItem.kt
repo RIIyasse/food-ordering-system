@@ -12,7 +12,7 @@ import com.ilyasse.foodordering.order.domain.core.valueobject.Product
  */
 class OrderItem(
     val product: Product,
-    private val quantity: Int,
+    val quantity: Int,
     val price: Money,
     val subTotal: Money,
     override var id: OrderItemID = OrderItemID(0L)

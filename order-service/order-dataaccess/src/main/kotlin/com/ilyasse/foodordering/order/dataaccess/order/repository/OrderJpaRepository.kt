@@ -1,0 +1,12 @@
+package com.ilyasse.foodordering.order.dataaccess.order.repository
+
+import com.ilyasse.foodordering.order.dataaccess.order.entity.OrderEntity
+import org.springframework.data.jpa.repository.EntityGraph
+import org.springframework.data.jpa.repository.JpaRepository
+import java.util.*
+
+interface OrderJpaRepository : JpaRepository<OrderEntity, UUID> {
+
+    @EntityGraph(attributePaths = ["address", "items"])
+    fun findByTrackingId(trackingId: UUID): OrderEntity?
+}

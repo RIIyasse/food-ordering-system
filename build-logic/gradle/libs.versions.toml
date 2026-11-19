@@ -29,6 +29,9 @@ springBootStarterLogging = { module = "org.springframework.boot:spring-boot-star
 kotlinReflect = { module = "org.jetbrains.kotlin:kotlin-reflect" }
 springBootStarterValidation = { module = "org.springframework.boot:spring-boot-starter-validation" }
 springBootStarterWeb = { module = "org.springframework.boot:spring-boot-starter-web" } # Spring MVC + embedded Tomcat + Jackson (REST controllers)
+springBootStarterDataJpa = { module = "org.springframework.boot:spring-boot-starter-data-jpa" } # Spring Data JPA + Hibernate + HikariCP
+# PostgreSQL JDBC driver, versioned by the Spring Boot BOM.
+postgresql = { module = "org.postgresql:postgresql" }
 # Spring Framework modules are versioned by the Spring Boot BOM too.
 springTx = { module = "org.springframework:spring-tx" }
 # Test libraries, versioned by the Spring Boot BOM.
