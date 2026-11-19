@@ -42,3 +42,7 @@ springKafka = { module = "org.springframework.kafka:spring-kafka", version.ref =
 # Hosted on the Confluent repository (declared in each build's settings.gradle.kts), not on Maven Central.
 kafkaAvroSerializer = { module = "io.confluent:kafka-avro-serializer", version.ref = "kafkaAvroSerializer" }
 avro = { module = "org.apache.avro:avro", version.ref = "avro" }
+
+[plugins]
+# Gradle equivalent of avro-maven-plugin: generates Java classes from Avro schemas (.avsc). Bundles the Avro 1.11 compiler.
+avro = { id = "com.github.davidmc24.gradle.plugin.avro", version = "1.9.1" }

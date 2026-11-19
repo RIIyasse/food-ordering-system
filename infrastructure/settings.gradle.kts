@@ -1,12 +1,20 @@
 pluginManagement {
     // Same convention plugins (buildlogic.convention.*) as the main build.
     includeBuild("../build-logic")
+    plugins {
+        kotlin("plugin.spring") version "2.4.21"
+    }
 }
 
 // infrastructure is its own Gradle build (like a separate Maven project with its own parent POM).
 // It builds on its own (`cd infrastructure && ./gradlew build`) and does not depend on the main project.
 // The main project uses it through `includeBuild("infrastructure")` in its settings.gradle.kts.
 rootProject.name = "infrastructure"
+
+// The main build, for the common modules (com.ilyasse.foodordering:common-domain, ...): Gradle builds them from
+// source instead of looking for a published jar. The main build includes this one too; Gradle allows the cycle
+// between the builds as long as their modules do not depend on each other in a loop.
+includeBuild("..")
 
 dependencyResolutionManagement {
     @Suppress("UnstableApiUsage")
