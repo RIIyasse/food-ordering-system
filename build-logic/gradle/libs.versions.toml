@@ -28,6 +28,7 @@ springBootStarterLogging = { module = "org.springframework.boot:spring-boot-star
 # Needed by Spring for Kotlin classes (constructor parameter names, default values, nullability). Version from the Kotlin BOM in Spring Boot's BOM.
 kotlinReflect = { module = "org.jetbrains.kotlin:kotlin-reflect" }
 springBootStarterValidation = { module = "org.springframework.boot:spring-boot-starter-validation" }
+springBootStarterWeb = { module = "org.springframework.boot:spring-boot-starter-web" } # Spring MVC + embedded Tomcat + Jackson (REST controllers)
 # Spring Framework modules are versioned by the Spring Boot BOM too.
 springTx = { module = "org.springframework:spring-tx" }
 # Test libraries, versioned by the Spring Boot BOM.

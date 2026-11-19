@@ -60,6 +60,7 @@ include(":order-service:order-container")
 // common is an aggregator too: it groups the modules shared by every service.
 include(":common")
 include(":common:common-domain")
+include(":common:common-application")
 
 // infrastructure is a separate Gradle build with its own settings, versions and modules (kafka and its modules).
 // Including it lets modules here depend on its modules by coordinates, e.g.
