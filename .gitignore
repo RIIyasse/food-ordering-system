@@ -45,3 +45,9 @@ bin/
 infrastructure/docker-compose/volumes/**
 !infrastructure/docker-compose/volumes/**/
 !infrastructure/docker-compose/volumes/**/.gitkeep
+
+#Postgresql
+infrastructure/docker-compose/postgresql/volumes/postgres-data/**
+!infrastructure/docker-compose/postgresql/volumes/postgres-data/**/.gitkeep
+infrastructure/docker-compose/postgresql/volumes/pgadmin-data/**
+!infrastructure/docker-compose/postgresql/volumes/pgadmin-data/**/.gitkeep

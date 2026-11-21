@@ -7,7 +7,7 @@ import com.ilyasse.foodordering.order.application.service.ports.output.ai.OrderN
 import com.ilyasse.foodordering.order.application.service.ports.output.repository.CustomerRepository
 import com.ilyasse.foodordering.order.application.service.ports.output.repository.OrderRepository
 import com.ilyasse.foodordering.order.application.service.ports.output.repository.RestaurantRepository
-import com.ilyasse.foodordering.order.domain.core.OrderDomainServiceImpl
+import com.ilyasse.foodordering.order.domain.core.OrderDomainService
 import com.ilyasse.foodordering.order.domain.core.entity.Order
 import com.ilyasse.foodordering.order.domain.core.entity.Restaurant
 import com.ilyasse.foodordering.order.domain.core.event.OrderCreatedEvent
@@ -19,7 +19,7 @@ import java.util.*
 
 @Component
 class OrderCreateHelper(
-    private val orderDomainService: OrderDomainServiceImpl,
+    private val orderDomainService: OrderDomainService,
     private val orderRepository: OrderRepository,
     private val customerRepository: CustomerRepository,
     private val restaurantRepository: RestaurantRepository,

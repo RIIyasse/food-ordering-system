@@ -50,3 +50,5 @@ avro = { module = "org.apache.avro:avro", version.ref = "avro" }
 [plugins]
 # Gradle equivalent of avro-maven-plugin: generates Java classes from Avro schemas (.avsc). Bundles the Avro 1.11 compiler.
 avro = { id = "com.github.davidmc24.gradle.plugin.avro", version = "1.9.1" }
+# Gradle equivalent of spring-boot-maven-plugin: bootJar (executable jar), bootRun and bootBuildImage (Docker image).
+springBoot = { id = "org.springframework.boot", version.ref = "springBoot" }
