@@ -53,7 +53,7 @@ class OrderDomainServiceImpl : OrderDomainService {
     override fun payOrder(order: Order): OrderPaidEvent {
         order.pay()
         log.info("Order with id: {} is paid", order.id.value);
-        return OrderPaidEvent(order.id)
+        return OrderPaidEvent(order.id, order)
     }
 
     override fun approveOrder(order: Order) {
@@ -67,7 +67,7 @@ class OrderDomainServiceImpl : OrderDomainService {
     ): OrderCancelledEvent {
         order.initCancel(failuresMessages)
         log.info("Order payment is cancelling for order id: {}", order.id.value)
-        return OrderCancelledEvent(order.id)
+        return OrderCancelledEvent(order.id, order)
     }
 
     override fun cancelOrder(

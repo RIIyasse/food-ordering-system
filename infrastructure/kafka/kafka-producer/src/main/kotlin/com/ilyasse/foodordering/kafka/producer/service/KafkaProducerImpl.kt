@@ -9,6 +9,7 @@ import org.springframework.kafka.core.KafkaTemplate
 import org.springframework.kafka.support.SendResult
 import org.springframework.stereotype.Component
 import java.io.Serializable
+import java.util.concurrent.CompletableFuture
 import java.util.function.BiConsumer
 
 @Component
@@ -17,15 +18,22 @@ class KafkaProducerImpl<K : Serializable, V : SpecificRecordBase>(
 ) : KafkaProducer<K, V> {
 
     private val logger = LoggerFactory.getLogger(KafkaProducerImpl::class.java)
-
-    override fun send(topicName: String, key: K, message: V, callback: BiConsumer<SendResult<K, V>?, Throwable?>) {
+    override fun send(
+        topicName: String,
+        key: K,
+        message: V
+    ): CompletableFuture<SendResult<K, V>> {
         logger.info("Sending message={} to topic={}", message, topicName)
         try {
-            kafkaTemplate.send(topicName, key, message).whenComplete(callback)
+            return kafkaTemplate.send(topicName, key, message)
         } catch (e: KafkaException) {
             logger.error("Error on kafka producer with key={}, message={} and exception={}", key, message, e.message)
             throw KafkaProducerException("Error on kafka producer with key=$key and message=$message", e)
         }
+    }
+
+    override fun send(topicName: String, key: K, message: V, callback: BiConsumer<SendResult<K, V>?, Throwable?>) {
+        send(topicName, key, message).whenComplete(callback)
     }
 
     @PreDestroy

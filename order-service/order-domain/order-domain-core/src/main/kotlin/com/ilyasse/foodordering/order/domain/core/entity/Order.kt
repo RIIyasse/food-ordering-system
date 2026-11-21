@@ -13,7 +13,7 @@ class Order(
     val streetAddress: StreetAddress?,
     val price: Money,
     val orderItems: List<OrderItem>,
-    id: OrderID = OrderID.new(),
+    override var id: OrderID = OrderID.new(),
     var trackingID: TrackingID = TrackingID.new(),
     var orderStatus: OrderStatus = OrderStatus.PENDING,
     var orderPreferences: OrderPreferences? = null,
