@@ -1,5 +1,15 @@
 import com.github.davidmc24.gradle.plugin.avro.GenerateAvroJavaTask
 
+buildscript {
+    dependencies {
+        constraints {
+            // The avro plugin bundles the Avro 1.11 compiler: generate the classes with the same Avro version
+            // as the runtime (libs.avro), like setting avro-maven-plugin's version to the avro version.
+            classpath("org.apache.avro:avro-compiler:${libs.versions.avro.get()}")
+        }
+    }
+}
+
 plugins {
     id("buildlogic.convention.kotlin-module")
     // Gradle equivalent of avro-maven-plugin.

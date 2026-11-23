@@ -24,7 +24,7 @@ dependencyResolutionManagement {
         maven("https://packages.confluent.io/maven/") {
             name = "confluent"
             // Only look up Confluent artifacts here: the io.confluent groups, plus Confluent's own
-            // builds of Apache Kafka (versions ending in -ccs, e.g. kafka-clients:7.0.1-ccs).
+            // builds of Apache Kafka (versions ending in -ccs, e.g. kafka-clients:8.4.1-ccs).
             content {
                 includeGroupByRegex("io\\.confluent(\\..*)?")
                 includeVersionByRegex("org\\.apache\\.kafka", ".*", ".*-ccs")

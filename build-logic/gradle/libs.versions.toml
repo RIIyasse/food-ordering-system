@@ -8,14 +8,14 @@
 kotlin = "2.4.21"
 junit = "6.0.0"
 assertj = "3.27.7"
-springBoot = "4.1.2"
+springBoot = "4.2.0"
 mockitoKotlin = "6.4.0"
-# Kafka versions of the course (spring-kafka is still raised to the Spring Boot BOM's version, see below).
-springKafka = "2.8.2"
-kafkaAvroSerializer = "7.0.1"
-avro = "1.11.0"
-# Spring AI 2.0.x is built against Spring Boot 4.1.x (2.1.x needs Boot 4.2).
-springAi = "2.0.3"
+# spring-kafka and kafka-clients come from the Spring Boot BOM (Boot 4.2.0: spring-kafka 4.2.0, kafka-clients 4.4.0).
+# Confluent Platform 8.4 is built on Apache Kafka 4.4, matching the BOM's kafka-clients.
+kafkaAvroSerializer = "8.4.1"
+avro = "1.12.2"
+# Spring AI 2.1.x is built against Spring Boot 4.2.x.
+springAi = "2.1.0"
 
 [libraries]
 kotlinGradlePlugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
@@ -43,8 +43,8 @@ mockitoJunitJupiter = { module = "org.mockito:mockito-junit-jupiter" }
 # Not managed by the Spring Boot BOM, so it needs an explicit version.
 mockitoKotlin = { module = "org.mockito.kotlin:mockito-kotlin", version.ref = "mockitoKotlin" }
 # Kafka, used by the infrastructure kafka modules. Modules add them without a version, e.g. `implementation(libs.springKafka)`.
-# spring-kafka is also managed by the Spring Boot BOM, and Gradle keeps the higher version, so 4.x wins over 2.8.2.
-springKafka = { module = "org.springframework.kafka:spring-kafka", version.ref = "springKafka" }
+# spring-kafka is versioned by the Spring Boot BOM.
+springKafka = { module = "org.springframework.kafka:spring-kafka" }
 # Hosted on the Confluent repository (declared in each build's settings.gradle.kts), not on Maven Central.
 kafkaAvroSerializer = { module = "io.confluent:kafka-avro-serializer", version.ref = "kafkaAvroSerializer" }
 avro = { module = "org.apache.avro:avro", version.ref = "avro" }
@@ -56,7 +56,7 @@ springAiStarterModelOpenai = { module = "org.springframework.ai:spring-ai-starte
 jacksonModuleKotlin = { module = "tools.jackson.module:jackson-module-kotlin" }
 
 [plugins]
-# Gradle equivalent of avro-maven-plugin: generates Java classes from Avro schemas (.avsc). Bundles the Avro 1.11 compiler.
+# Gradle equivalent of avro-maven-plugin: generates Java classes from Avro schemas (.avsc). Bundles the Avro 1.11 compiler, raised to libs.avro in kafka-model.
 avro = { id = "com.github.davidmc24.gradle.plugin.avro", version = "1.9.1" }
 # Gradle equivalent of spring-boot-maven-plugin: bootJar (executable jar), bootRun and bootBuildImage (Docker image).
 springBoot = { id = "org.springframework.boot", version.ref = "springBoot" }
