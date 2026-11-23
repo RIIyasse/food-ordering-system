@@ -10,6 +10,7 @@ dependencies {
     implementation(projects.orderService.orderApplication)
     implementation(projects.orderService.orderDataaccess)
     implementation(projects.orderService.orderMessaging)
+    implementation(projects.orderService.orderAi)
     implementation(libs.springBootStarterWeb)        // REST controllers (Spring MVC, embedded Tomcat, Jackson)
     implementation(libs.springBootStarterDataJpa)    // @EnableJpaRepositories, @EntityScan, Hibernate, HikariCP
     implementation(libs.kotlinReflect)               // required by Spring for Kotlin classes (constructor binding, ...)

@@ -30,6 +30,19 @@ spring:
         - classpath:init-restaurant-schema.sql
       data-locations:
         - init-restaurant-data.sql
+  ai:
+    openai:
+      api-key: ${GROQ_API_KEY}
+      base-url: https://api.groq.com/openai/v1
+      chat:
+        model: qwen/qwen3.8-27b
+        # Extraction, not creative writing: the same notes should always give the same preferences.
+        temperature: 0
+        # The JSON answer is small; leave room for <think> blocks if the model reasons before answering.
+        max-tokens: 1024
+        # Order creation waits for this call: fail fast and create the order without preferences.
+        timeout: 10s
+        max-retries: 1
 
 kafka-config:
   bootstrap-servers: localhost:19092, localhost:29092, localhost:39092

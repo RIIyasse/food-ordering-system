@@ -63,10 +63,10 @@ class OrderApplicationServiceTest {
                 customerRepository = customerRepository,
                 restaurantRepository = restaurantRepository,
                 orderDataMapper = orderDataMapper,
-                orderNoteInterpreter = orderNoteInterpreter,
             ),
             orderDataMapper = orderDataMapper,
             orderCreatedPaymentRequestMessagePublisher = orderCreatedPublisher,
+            orderNoteInterpreter = orderNoteInterpreter,
         ),
         orderTrackCommandHandler = OrderTrackCommandHandler(orderRepository, orderDataMapper),
     )

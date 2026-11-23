@@ -15,6 +15,7 @@ dependencies {
         api(projects.orderService.orderDataaccess)
         api(projects.orderService.orderMessaging)
         api(projects.orderService.orderContainer)
+        api(projects.orderService.orderAi)
     }
 }
 

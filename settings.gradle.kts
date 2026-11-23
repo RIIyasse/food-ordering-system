@@ -68,3 +68,5 @@ include(":common:common-application")
 // Including it lets modules here depend on its modules by coordinates, e.g.
 // `implementation("com.ilyasse.foodordering:kafka-producer")`, and Gradle builds them from source.
 includeBuild("infrastructure")
+
+include("order-service:order-ai")
