@@ -3,24 +3,24 @@ package com.ilyasse.foodordering.order.domain.core.entity
 import com.ilyasse.foodordering.common.domain.ddd.AggregateRoot
 import com.ilyasse.foodordering.common.domain.valueobject.*
 import com.ilyasse.foodordering.order.domain.core.exception.OrderDomainException
-import com.ilyasse.foodordering.order.domain.core.valueobject.OrderItemID
+import com.ilyasse.foodordering.order.domain.core.valueobject.OrderItemId
 import com.ilyasse.foodordering.order.domain.core.valueobject.StreetAddress
-import com.ilyasse.foodordering.order.domain.core.valueobject.TrackingID
+import com.ilyasse.foodordering.order.domain.core.valueobject.TrackingId
 
 class Order(
-    val customerID: CustomerID,
-    val restaurantID: RestaurantID,
+    val customerId: CustomerId,
+    val restaurantId: RestaurantId,
     val streetAddress: StreetAddress?,
     val price: Money,
     val orderItems: List<OrderItem>,
-    override var id: OrderID = OrderID.new(),
-    var trackingID: TrackingID = TrackingID.new(),
+    override var id: OrderId = OrderId.new(),
+    var trackingId: TrackingId = TrackingId.new(),
     var orderStatus: OrderStatus = OrderStatus.PENDING,
     var orderPreferences: OrderPreferences? = null,
     var failureMessages: MutableList<String> = mutableListOf()
-) : AggregateRoot<OrderID>(id) {
+) : AggregateRoot<OrderId>(id) {
 
-    // id and trackingID are generated once, by the constructor defaults.
+    // id and trackingId are generated once, by the constructor defaults.
     fun initializeOrder() {
         orderStatus = OrderStatus.PENDING
         initializeOrderItems()
@@ -54,7 +54,7 @@ class Order(
     private fun initializeOrderItems() {
         var itemId: Long = 1;
         for (item in orderItems) {
-            item.initializeOrderItem(OrderItemID(itemId++))
+            item.initializeOrderItem(OrderItemId(itemId++))
         }
     }
 

@@ -1,9 +1,9 @@
 package com.ilyasse.foodordering.order.application.service.ports.output.repository
 
 import com.ilyasse.foodordering.order.domain.core.entity.Order
-import com.ilyasse.foodordering.order.domain.core.valueobject.TrackingID
+import com.ilyasse.foodordering.order.domain.core.valueobject.TrackingId
 
 interface OrderRepository {
     fun save(order: Order) : Order
-    fun findByTrackingId(trackingId: TrackingID): Order?
+    fun findByTrackingId(trackingId: TrackingId): Order?
 }

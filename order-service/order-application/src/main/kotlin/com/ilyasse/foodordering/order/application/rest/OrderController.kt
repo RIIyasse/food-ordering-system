@@ -17,8 +17,8 @@ class OrderController(private val orderApplicationService: OrderApplicationServi
     fun createOrder(@RequestBody createOrderCommand: CreateOrderCommand): ResponseEntity<CreateOrderResponse> {
         logger.info(
             "Creating order for customer: {} at restaurant: {}",
-            createOrderCommand.customerID,
-            createOrderCommand.restaurantID
+            createOrderCommand.customerId,
+            createOrderCommand.restaurantId
         )
         val createOrderResponse = orderApplicationService.createOrder(createOrderCommand);
         logger.info("Order created with tracking Id : {}", createOrderResponse.orderTrackingId)
@@ -28,7 +28,7 @@ class OrderController(private val orderApplicationService: OrderApplicationServi
     @GetMapping("/{trackingId}")
     fun getOrderByTrackingId(@PathVariable trackingId: UUID): ResponseEntity<TrackOrderResponse> {
         val trackOrderResponse = orderApplicationService.trackOrder(TrackOrderQuery(trackingId))
-        logger.info("Returning order status with tracking id {}", trackOrderResponse.orderTrackingID)
+        logger.info("Returning order status with tracking id {}", trackOrderResponse.orderTrackingId)
         return ResponseEntity.ok(trackOrderResponse)
     }
 

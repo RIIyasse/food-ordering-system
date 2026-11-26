@@ -30,7 +30,7 @@ class OrderCreateHelper(
 
     @Transactional
     fun persistOrder(createOrderCommand: CreateOrderCommand, orderPreferences: OrderPreferences?): OrderCreatedEvent {
-        checkCustomer(createOrderCommand.customerID)
+        checkCustomer(createOrderCommand.customerId)
         val restaurant = checkRestaurant(createOrderCommand)
         val order = orderDataMapper.createOrderCommandToOrder(createOrderCommand)
         orderPreferences?.let(order::updateOrderPreferences)
@@ -39,18 +39,18 @@ class OrderCreateHelper(
         return orderCreatedEvent;
     }
 
-    private fun checkCustomer(customerID: UUID) {
-        if (customerRepository.findCustomer(customerID) == null) {
-            logger.error("Customer with id {} not found", customerID)
-            throw OrderDomainException("Customer with id $customerID not found")
+    private fun checkCustomer(customerId: UUID) {
+        if (customerRepository.findCustomer(customerId) == null) {
+            logger.error("Customer with id {} not found", customerId)
+            throw OrderDomainException("Customer with id $customerId not found")
         }
     }
 
     private fun checkRestaurant(createOrderCommand: CreateOrderCommand): Restaurant {
         val restaurant = orderDataMapper.createOrderCommandToRestaurant(createOrderCommand)
         return restaurantRepository.findRestaurantInformation(restaurant) ?: run {
-            logger.error("Restaurant with id {} not found", createOrderCommand.restaurantID)
-            throw OrderDomainException("Restaurant with id ${createOrderCommand.restaurantID} not found")
+            logger.error("Restaurant with id {} not found", createOrderCommand.restaurantId)
+            throw OrderDomainException("Restaurant with id ${createOrderCommand.restaurantId} not found")
         }
     }
 

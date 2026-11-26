@@ -1,7 +1,7 @@
 package com.ilyasse.foodordering.order.domain.core.entity
 
 import com.ilyasse.foodordering.common.domain.ddd.AggregateRoot
-import com.ilyasse.foodordering.common.domain.valueobject.CustomerID
+import com.ilyasse.foodordering.common.domain.valueobject.CustomerId
 
-class Customer(id: CustomerID) : AggregateRoot<CustomerID>(id) {
+class Customer(id: CustomerId) : AggregateRoot<CustomerId>(id) {
 }

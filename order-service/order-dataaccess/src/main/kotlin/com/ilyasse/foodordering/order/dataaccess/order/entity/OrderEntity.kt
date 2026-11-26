@@ -1,8 +1,10 @@
 package com.ilyasse.foodordering.order.dataaccess.order.entity
 
+import com.ilyasse.foodordering.common.domain.valueobject.OrderPreferences
 import com.ilyasse.foodordering.common.domain.valueobject.OrderStatus
 import com.ilyasse.foodordering.order.dataaccess.BaseEntity
 import jakarta.persistence.CascadeType
+import jakarta.persistence.Column
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
@@ -10,6 +12,8 @@ import jakarta.persistence.Id
 import jakarta.persistence.OneToMany
 import jakarta.persistence.OneToOne
 import jakarta.persistence.Table
+import org.hibernate.annotations.JdbcTypeCode
+import org.hibernate.type.SqlTypes
 import java.math.BigDecimal
 import java.util.UUID
 
@@ -24,6 +28,9 @@ class OrderEntity(
     var price: BigDecimal,
     @Enumerated(EnumType.STRING)
     var orderStatus: OrderStatus,
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column("order_preferences")
+    var orderPreferences: OrderPreferences? = null,
     var failureMessages: String? = null, // the only optional column
 ) : BaseEntity<UUID>() {
 

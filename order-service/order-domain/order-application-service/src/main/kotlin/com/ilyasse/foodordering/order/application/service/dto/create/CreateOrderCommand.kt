@@ -11,8 +11,8 @@ import java.util.UUID
  * It carries no order id: the Order aggregate generates its own. Mapping to domain objects is done by OrderDataMapper.
  */
 data class CreateOrderCommand(
-    @field:NotNull val customerID: UUID,
-    @field:NotNull val restaurantID: UUID,
+    @field:NotNull val customerId: UUID,
+    @field:NotNull val restaurantId: UUID,
     @field:NotNull val price: BigDecimal,
     @field:NotEmpty val items: List<@Valid OrderItemDTO>,
     @field:NotNull @field:Valid val address: OrderAddress,

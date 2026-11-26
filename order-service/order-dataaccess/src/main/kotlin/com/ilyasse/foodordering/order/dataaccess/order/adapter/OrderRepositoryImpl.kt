@@ -4,7 +4,7 @@ import com.ilyasse.foodordering.order.application.service.ports.output.repositor
 import com.ilyasse.foodordering.order.dataaccess.order.mapper.OrderDataAccessMapper
 import com.ilyasse.foodordering.order.dataaccess.order.repository.OrderJpaRepository
 import com.ilyasse.foodordering.order.domain.core.entity.Order
-import com.ilyasse.foodordering.order.domain.core.valueobject.TrackingID
+import com.ilyasse.foodordering.order.domain.core.valueobject.TrackingId
 import org.springframework.stereotype.Component
 
 @Component
@@ -18,7 +18,7 @@ class OrderRepositoryImpl(
             orderJpaRepository.save(orderDataAccessMapper.orderToOrderEntity(order)),
         )
 
-    override fun findByTrackingId(trackingId: TrackingID): Order? =
+    override fun findByTrackingId(trackingId: TrackingId): Order? =
         orderJpaRepository.findByTrackingId(trackingId.value)
             ?.let(orderDataAccessMapper::orderEntityToOrder)
 }

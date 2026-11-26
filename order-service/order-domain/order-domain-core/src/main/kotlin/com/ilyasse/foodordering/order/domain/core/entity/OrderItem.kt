@@ -2,7 +2,7 @@ package com.ilyasse.foodordering.order.domain.core.entity
 
 import com.ilyasse.foodordering.common.domain.ddd.DDDEntity
 import com.ilyasse.foodordering.common.domain.valueobject.Money
-import com.ilyasse.foodordering.order.domain.core.valueobject.OrderItemID
+import com.ilyasse.foodordering.order.domain.core.valueobject.OrderItemId
 import com.ilyasse.foodordering.order.domain.core.valueobject.Product
 
 /**
@@ -15,11 +15,11 @@ class OrderItem(
     val quantity: Int,
     val price: Money,
     val subTotal: Money,
-    override var id: OrderItemID = OrderItemID(0L)
-) : DDDEntity<OrderItemID>(id) {
+    override var id: OrderItemId = OrderItemId(0L)
+) : DDDEntity<OrderItemId>(id) {
 
-    internal fun initializeOrderItem(orderItemID: OrderItemID) {
-        this.id = orderItemID
+    internal fun initializeOrderItem(orderItemId: OrderItemId) {
+        this.id = orderItemId
     }
 
     fun isPriceValid(): Boolean {

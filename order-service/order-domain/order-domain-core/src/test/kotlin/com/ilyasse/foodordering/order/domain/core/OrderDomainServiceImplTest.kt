@@ -1,16 +1,16 @@
 package com.ilyasse.foodordering.order.domain.core
 
-import com.ilyasse.foodordering.common.domain.valueobject.CustomerID
+import com.ilyasse.foodordering.common.domain.valueobject.CustomerId
 import com.ilyasse.foodordering.common.domain.valueobject.Money
 import com.ilyasse.foodordering.common.domain.valueobject.OrderStatus
-import com.ilyasse.foodordering.common.domain.valueobject.RestaurantID
+import com.ilyasse.foodordering.common.domain.valueobject.RestaurantId
 import com.ilyasse.foodordering.order.domain.core.entity.Order
 import com.ilyasse.foodordering.order.domain.core.entity.OrderItem
 import com.ilyasse.foodordering.order.domain.core.entity.Restaurant
 import com.ilyasse.foodordering.order.domain.core.exception.OrderDomainException
-import com.ilyasse.foodordering.order.domain.core.valueobject.OrderItemID
+import com.ilyasse.foodordering.order.domain.core.valueobject.OrderItemId
 import com.ilyasse.foodordering.order.domain.core.valueobject.Product
-import com.ilyasse.foodordering.order.domain.core.valueobject.ProductID
+import com.ilyasse.foodordering.order.domain.core.valueobject.ProductId
 import com.ilyasse.foodordering.order.domain.core.valueobject.StreetAddress
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatExceptionOfType
@@ -28,8 +28,8 @@ class OrderDomainServiceImplTest {
     private val orderDomainService = OrderDomainServiceImpl()
 
     // The restaurant's catalogue: these products carry the confirmed name and price.
-    private val burger = Product(ProductID(UUID.randomUUID()), "burger", Money("50.00"))
-    private val pizza = Product(ProductID(UUID.randomUUID()), "pizza", Money("50.00"))
+    private val burger = Product(ProductId(UUID.randomUUID()), "burger", Money("50.00"))
+    private val pizza = Product(ProductId(UUID.randomUUID()), "pizza", Money("50.00"))
     private val restaurant = restaurant(active = true, burger, pizza)
 
     @Test
@@ -48,7 +48,7 @@ class OrderDomainServiceImplTest {
 
         orderDomainService.validateAndInitiateOrder(order, restaurant)
 
-        assertThat(order.orderItems.map { it.id }).containsExactly(OrderItemID(1), OrderItemID(2))
+        assertThat(order.orderItems.map { it.id }).containsExactly(OrderItemId(1), OrderItemId(2))
     }
 
     @Test
@@ -110,7 +110,7 @@ class OrderDomainServiceImplTest {
 
     @Test
     fun `rejects order when an item is not sold by the restaurant`() {
-        val unknown = Product(ProductID(UUID.randomUUID()), "sushi", Money("50.00"))
+        val unknown = Product(ProductId(UUID.randomUUID()), "sushi", Money("50.00"))
         val order = order(item(unknown, quantity = 1), total = "50.00")
 
         assertRejected(order, restaurant)
@@ -127,11 +127,11 @@ class OrderDomainServiceImplTest {
     }
 
     private fun restaurant(active: Boolean, vararg products: Product) =
-        Restaurant(RestaurantID(UUID.randomUUID()), products.toMutableList(), active)
+        Restaurant(RestaurantId(UUID.randomUUID()), products.toMutableList(), active)
 
     private fun order(vararg items: OrderItem, total: String) = Order(
-        customerID = CustomerID(UUID.randomUUID()),
-        restaurantID = restaurant.id,
+        customerId = CustomerId(UUID.randomUUID()),
+        restaurantId = restaurant.id,
         streetAddress = StreetAddress("street_1", "Paris", "1000AB"),
         price = Money(total),
         orderItems = items.toList(),

@@ -11,7 +11,7 @@ import java.math.BigDecimal
 import java.util.UUID
 
 // Composite primary key (id, order_id): the item id is only unique inside its order (1..n).
-@Table(name = "order_item")
+@Table(name = "order_items")
 @Entity
 @IdClass(OrderItemEntityId::class)
 class OrderItemEntity(

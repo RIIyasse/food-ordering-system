@@ -1,39 +1,36 @@
 package com.ilyasse.foodordering.order.dataaccess.restaurant.entity
 
 import com.ilyasse.foodordering.order.dataaccess.BaseEntity
-import jakarta.persistence.CascadeType
 import jakarta.persistence.Entity
 import jakarta.persistence.Id
-import jakarta.persistence.OneToMany
+import jakarta.persistence.IdClass
 import jakarta.persistence.Table
+import org.hibernate.annotations.Immutable
+import java.math.BigDecimal
 import java.util.UUID
 
 /**
- * A restaurant and its menu. The restaurant owns its products: they are created, updated and deleted through it
- * (cascade), and a product removed from [products] is deleted from the database (orphanRemoval).
+ * One product of one restaurant, read from the restaurant service's materialized view. The order service only
+ * reads restaurant data, so the entity is @Immutable: Hibernate never writes it.
+ *
+ * Temporary: it reads the restaurant schema of the shared database. Once each service has its own database, the
+ * order service will keep its own copy of this data (filled from restaurant events) instead.
  */
-@Table(name = "restaurants")
 @Entity
+@Immutable
+@Table(name = "order_restaurant_m_view", schema = "restaurant")
+@IdClass(RestaurantEntityId::class)
 class RestaurantEntity(
     @Id
-    var id: UUID,
-    var name: String,
-    var active: Boolean,
-) : BaseEntity<UUID>() {
+    var restaurantId: UUID,
+    @Id
+    var productId: UUID,
+    var restaurantName: String,
+    var restaurantActive: Boolean,
+    var productName: String,
+    var productPrice: BigDecimal,
+    var productAvailable: Boolean,
+) : BaseEntity<RestaurantEntityId>() {
 
-    @OneToMany(mappedBy = "restaurant", cascade = [CascadeType.ALL], orphanRemoval = true)
-    var products: MutableList<ProductEntity> = mutableListOf()
-        protected set // change the menu with addProduct/removeProduct, which keep both sides in sync
-
-    fun addProduct(product: ProductEntity) {
-        products.add(product)
-        product.restaurant = this
-    }
-
-    fun removeProduct(product: ProductEntity) {
-        products.remove(product)
-        product.restaurant = null
-    }
-
-    override fun entityId(): UUID = id
+    override fun entityId(): RestaurantEntityId = RestaurantEntityId(restaurantId, productId)
 }

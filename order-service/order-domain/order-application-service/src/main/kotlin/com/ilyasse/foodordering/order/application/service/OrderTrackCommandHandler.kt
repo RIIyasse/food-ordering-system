@@ -5,7 +5,7 @@ import com.ilyasse.foodordering.order.application.service.dto.track.TrackOrderRe
 import com.ilyasse.foodordering.order.application.service.mapper.OrderDataMapper
 import com.ilyasse.foodordering.order.application.service.ports.output.repository.OrderRepository
 import com.ilyasse.foodordering.order.domain.core.exception.OrderNotFoundException
-import com.ilyasse.foodordering.order.domain.core.valueobject.TrackingID
+import com.ilyasse.foodordering.order.domain.core.valueobject.TrackingId
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
@@ -19,10 +19,10 @@ class OrderTrackCommandHandler(
 
     @Transactional(readOnly = true)
     fun trackOrder(trackOrderQuery: TrackOrderQuery) : TrackOrderResponse {
-        return orderRepository.findByTrackingId(TrackingID(trackOrderQuery.orderTrackingID))
+        return orderRepository.findByTrackingId(TrackingId(trackOrderQuery.orderTrackingId))
             ?.let (orderDataMapper::orderToTrackOrderResponse)
             ?: run {
-                val message = "order with id ${trackOrderQuery.orderTrackingID} not found"
+                val message = "order with id ${trackOrderQuery.orderTrackingId} not found"
                 logger.error(message)
                 throw OrderNotFoundException(message)
             }

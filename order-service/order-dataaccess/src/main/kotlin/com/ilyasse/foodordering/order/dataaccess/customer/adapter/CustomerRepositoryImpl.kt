@@ -14,7 +14,7 @@ class CustomerRepositoryImpl(
     private val customerDataAccessMapper: CustomerDataAccessMapper,
 ) : CustomerRepository {
 
-    override fun findCustomer(customerID: UUID): Customer? =
-        customerJpaRepository.findByIdOrNull(customerID)
+    override fun findCustomer(customerId: UUID): Customer? =
+        customerJpaRepository.findByIdOrNull(customerId)
             ?.let(customerDataAccessMapper::customerEntityToCustomer)
 }

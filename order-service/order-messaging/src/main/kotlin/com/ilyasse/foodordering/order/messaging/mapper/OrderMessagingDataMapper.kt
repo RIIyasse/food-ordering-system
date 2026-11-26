@@ -33,7 +33,7 @@ class OrderMessagingDataMapper {
         PaymentRequestAvroModel.newBuilder()
             .setId(UUID.randomUUID())
             .setSagaId(order.id.value)
-            .setCustomerId(order.customerID.value)
+            .setCustomerId(order.customerId.value)
             .setOrderId(order.id.value)
             .setPrice(order.price.amount)
             .setCreatedAt(occurredAt.toJavaInstant())
@@ -53,7 +53,7 @@ class OrderMessagingDataMapper {
         return RestaurantApprovalRequestAvroModel.newBuilder()
             .setId(UUID.randomUUID())
             .setOrderId(orderPaidEvent.aggregateId.value)
-            .setRestaurantId(orderPaidEvent.order.restaurantID.value)
+            .setRestaurantId(orderPaidEvent.order.restaurantId.value)
             .setProducts(products)
             .setPrice(orderPaidEvent.order.price.amount)
             .setCreatedAt(orderPaidEvent.occuredAt.toJavaInstant())
@@ -64,10 +64,10 @@ class OrderMessagingDataMapper {
     fun paymentResponseAvroModelToPaymentResponse(paymentResponseAvroModel: PaymentResponseAvroModel): PaymentResponse =
         PaymentResponse(
             id = paymentResponseAvroModel.id.toString(),
-            sagaID = paymentResponseAvroModel.sagaId.toString(),
-            orderID = paymentResponseAvroModel.orderId.toString(),
-            paymentID = paymentResponseAvroModel.paymentId.toString(),
-            customerID = paymentResponseAvroModel.customerId.toString(),
+            sagaId = paymentResponseAvroModel.sagaId.toString(),
+            orderId = paymentResponseAvroModel.orderId.toString(),
+            paymentId = paymentResponseAvroModel.paymentId.toString(),
+            customerId = paymentResponseAvroModel.customerId.toString(),
             price = paymentResponseAvroModel.price,
             createdAt = paymentResponseAvroModel.createdAt.toKotlinInstant(),
             paymentStatus = PaymentStatus.valueOf(paymentResponseAvroModel.paymentStatus.name),
@@ -77,9 +77,9 @@ class OrderMessagingDataMapper {
     fun restaurantResponseAvroModelToRestaurantResponse(restaurantApprovalResponseAvroModel: RestaurantApprovalResponseAvroModel): RestaurantApprovalResponse =
         RestaurantApprovalResponse(
             id = restaurantApprovalResponseAvroModel.id.toString(),
-            sagaID = restaurantApprovalResponseAvroModel.sagaId.toString(),
-            orderID = restaurantApprovalResponseAvroModel.orderId.toString(),
-            restaurantID = restaurantApprovalResponseAvroModel.restaurantId.toString(),
+            sagaId = restaurantApprovalResponseAvroModel.sagaId.toString(),
+            orderId = restaurantApprovalResponseAvroModel.orderId.toString(),
+            restaurantId = restaurantApprovalResponseAvroModel.restaurantId.toString(),
             createdAt = restaurantApprovalResponseAvroModel.createdAt.toKotlinInstant(),
             orderApprovalStatus = OrderApprovalStatus.valueOf(restaurantApprovalResponseAvroModel.orderApprovalStatus.name),
             failureMessages = restaurantApprovalResponseAvroModel.failureMessages.toMutableList(),

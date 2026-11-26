@@ -1,9 +1,9 @@
 package com.ilyasse.foodordering.order.application.service
 
-import com.ilyasse.foodordering.common.domain.valueobject.CustomerID
+import com.ilyasse.foodordering.common.domain.valueobject.CustomerId
 import com.ilyasse.foodordering.common.domain.valueobject.OrderPreferences
 import com.ilyasse.foodordering.common.domain.valueobject.OrderStatus
-import com.ilyasse.foodordering.common.domain.valueobject.RestaurantID
+import com.ilyasse.foodordering.common.domain.valueobject.RestaurantId
 import com.ilyasse.foodordering.order.application.service.dto.create.CreateOrderCommand
 import com.ilyasse.foodordering.order.application.service.mapper.OrderDataMapper
 import com.ilyasse.foodordering.order.application.service.fixtures.CreateOrderCommandBuilder
@@ -105,10 +105,10 @@ class OrderApplicationServiceTest {
         val response = orderApplicationService.createOrder(validOrder())
 
         val saved = savedOrders.single()
-        assertThat(saved.customerID).isEqualTo(customer.id)
-        assertThat(saved.restaurantID).isEqualTo(restaurant.id)
+        assertThat(saved.customerId).isEqualTo(customer.id)
+        assertThat(saved.restaurantId).isEqualTo(restaurant.id)
         assertThat(saved.status).isEqualTo(OrderStatus.PENDING)
-        assertThat(response.orderTrackingId).isEqualTo(saved.trackingID)
+        assertThat(response.orderTrackingId).isEqualTo(saved.trackingId)
         assertThat(response.orderStatus).isEqualTo(OrderStatus.PENDING)
     }
 
@@ -201,18 +201,18 @@ class OrderApplicationServiceTest {
     /** What a real repository would have stored: the order's state copied at the moment of the save. */
     private data class SavedOrder(
         val id: UUID,
-        val trackingID: UUID,
-        val customerID: CustomerID,
-        val restaurantID: RestaurantID,
+        val trackingId: UUID,
+        val customerId: CustomerId,
+        val restaurantId: RestaurantId,
         val status: OrderStatus,
         val preferences: OrderPreferences?,
     ) {
         companion object {
             fun of(order: Order) = SavedOrder(
                 id = order.id.value,
-                trackingID = order.trackingID.value,
-                customerID = order.customerID,
-                restaurantID = order.restaurantID,
+                trackingId = order.trackingId.value,
+                customerId = order.customerId,
+                restaurantId = order.restaurantId,
                 status = order.orderStatus,
                 preferences = order.orderPreferences,
             )

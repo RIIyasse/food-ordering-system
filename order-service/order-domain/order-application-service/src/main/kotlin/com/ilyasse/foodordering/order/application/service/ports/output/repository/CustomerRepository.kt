@@ -4,5 +4,5 @@ import com.ilyasse.foodordering.order.domain.core.entity.Customer
 import java.util.UUID
 
 interface CustomerRepository {
-    fun findCustomer(customerID: UUID): Customer?
+    fun findCustomer(customerId: UUID): Customer?
 }

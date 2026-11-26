@@ -1,9 +1,9 @@
 package com.ilyasse.foodordering.order.application.service.fixtures
 
-import com.ilyasse.foodordering.common.domain.valueobject.CustomerID
+import com.ilyasse.foodordering.common.domain.valueobject.CustomerId
 import com.ilyasse.foodordering.common.domain.valueobject.Money
 import com.ilyasse.foodordering.common.domain.valueobject.OrderPreferences
-import com.ilyasse.foodordering.common.domain.valueobject.RestaurantID
+import com.ilyasse.foodordering.common.domain.valueobject.RestaurantId
 import com.ilyasse.foodordering.common.domain.valueobject.SpiceLevel
 import com.ilyasse.foodordering.order.application.service.dto.create.CreateOrderCommand
 import com.ilyasse.foodordering.order.application.service.dto.create.OrderAddress
@@ -11,7 +11,7 @@ import com.ilyasse.foodordering.order.application.service.dto.create.OrderItemDT
 import com.ilyasse.foodordering.order.domain.core.entity.Customer
 import com.ilyasse.foodordering.order.domain.core.entity.Restaurant
 import com.ilyasse.foodordering.order.domain.core.valueobject.Product
-import com.ilyasse.foodordering.order.domain.core.valueobject.ProductID
+import com.ilyasse.foodordering.order.domain.core.valueobject.ProductId
 import java.math.BigDecimal
 import java.util.UUID
 
@@ -32,9 +32,9 @@ import java.util.UUID
 annotation class OrderTestDsl
 
 fun product(name: String, price: String, id: UUID = UUID.randomUUID()): Product =
-    Product(ProductID(id), name, Money(price))
+    Product(ProductId(id), name, Money(price))
 
-fun customer(id: UUID = UUID.randomUUID()): Customer = Customer(CustomerID(id))
+fun customer(id: UUID = UUID.randomUUID()): Customer = Customer(CustomerId(id))
 
 /** What the note interpreter would return for notes like "no onions, extra spicy, leave at the door". */
 fun orderPreferences(
@@ -56,7 +56,7 @@ class RestaurantBuilder {
         this.products += products
     }
 
-    fun build(): Restaurant = Restaurant(RestaurantID(id), products.toMutableList(), active)
+    fun build(): Restaurant = Restaurant(RestaurantId(id), products.toMutableList(), active)
 }
 
 fun restaurant(block: RestaurantBuilder.() -> Unit = {}): Restaurant =
@@ -97,7 +97,7 @@ class CreateOrderCommandBuilder {
         val unitPrice = price?.let(::BigDecimal)
             ?: requireNotNull(product.price) { "Product ${product.id.value} has no price" }.amount
         items += OrderItemDTO(
-            productID = product.id.value,
+            productId = product.id.value,
             quantity = quantity,
             price = unitPrice,
             subTotal = unitPrice * quantity.toBigDecimal(),
@@ -105,8 +105,8 @@ class CreateOrderCommandBuilder {
     }
 
     fun build(): CreateOrderCommand = CreateOrderCommand(
-        customerID = customerId,
-        restaurantID = restaurantId,
+        customerId = customerId,
+        restaurantId = restaurantId,
         price = totalPrice?.let(::BigDecimal) ?: items.sumOf { it.subTotal },
         items = items.toList(),
         address = address,

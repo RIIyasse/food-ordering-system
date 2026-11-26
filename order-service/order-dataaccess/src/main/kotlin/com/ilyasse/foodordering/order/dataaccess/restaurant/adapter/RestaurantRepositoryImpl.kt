@@ -14,7 +14,9 @@ class RestaurantRepositoryImpl(
 
     override fun findRestaurantInformation(restaurant: Restaurant): Restaurant? {
         val productIds = restaurantDataAccessMapper.restaurantToRestaurantProducts(restaurant)
-        return restaurantJpaRepository.findWithProductsById(restaurant.id.value)
-            ?.let { restaurantDataAccessMapper.restaurantEntityToRestaurant(it, productIds) }
+        val restaurantEntities = restaurantJpaRepository.findByRestaurantIdAndProductIdIn(restaurant.id.value, productIds)
+        // No row: the restaurant doesn't exist, or none of the ordered products is on its menu.
+        return restaurantEntities.takeIf { it.isNotEmpty() }
+            ?.let(restaurantDataAccessMapper::restaurantEntitiesToRestaurant)
     }
 }

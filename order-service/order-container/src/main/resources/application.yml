@@ -29,7 +29,8 @@ spring:
         - classpath:init-order-schema.sql
         - classpath:init-restaurant-schema.sql
       data-locations:
-        - init-restaurant-data.sql
+        - classpath:init-restaurant-data.sql
+        - classpath:init-customer-data.sql
   ai:
     openai:
       api-key: ${GROQ_API_KEY}

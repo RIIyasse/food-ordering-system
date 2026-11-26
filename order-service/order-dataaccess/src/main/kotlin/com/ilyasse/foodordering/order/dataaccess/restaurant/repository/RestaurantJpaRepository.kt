@@ -1,17 +1,12 @@
 package com.ilyasse.foodordering.order.dataaccess.restaurant.repository
 
 import com.ilyasse.foodordering.order.dataaccess.restaurant.entity.RestaurantEntity
-import org.springframework.data.jpa.repository.EntityGraph
+import com.ilyasse.foodordering.order.dataaccess.restaurant.entity.RestaurantEntityId
 import org.springframework.data.jpa.repository.JpaRepository
-import org.springframework.data.jpa.repository.Query
-import org.springframework.data.repository.query.Param
 import java.util.UUID
 
-// Inherits save, findById, findAll, deleteById, ... from JpaRepository for the future restaurant CRUD.
-interface RestaurantJpaRepository : JpaRepository<RestaurantEntity, UUID> {
+interface RestaurantJpaRepository : JpaRepository<RestaurantEntity, RestaurantEntityId> {
 
-    // The restaurant with its whole menu in one query.
-    @EntityGraph(attributePaths = ["products"])
-    @Query("select r from RestaurantEntity r where r.id = :id")
-    fun findWithProductsById(@Param("id") id: UUID): RestaurantEntity?
+    // The rows of the restaurant for the given products: one row per product found.
+    fun findByRestaurantIdAndProductIdIn(restaurantId: UUID, productIds: Collection<UUID>): List<RestaurantEntity>
 }
