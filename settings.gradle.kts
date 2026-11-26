@@ -70,3 +70,4 @@ include(":common:common-application")
 includeBuild("infrastructure")
 
 include("order-service:order-ai")
+include("customer-service")
