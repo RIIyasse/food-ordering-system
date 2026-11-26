@@ -4,6 +4,8 @@ server:
 logging:
   level:
     com.ilyasse.foodordering: DEBUG
+    # SimpleLoggerAdvisor logs the AI request and response at DEBUG.
+    org.springframework.ai.chat.client.advisor: DEBUG
 
 order-service:
   payment-request-topic-name: payment-request
