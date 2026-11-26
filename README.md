@@ -1,5 +1,33 @@
 # Food Ordering System
 
+## Run application
+### Run the infrastructure
+1. Run the Postgresql database
+```
+docker compose -f infrastructure/docker-compose/postgresql/docker-compose.yml up -d
+ui-url:  http://localhost:5050 (pass:admin)
+```
+2. Run the kafka cluster
+```
+docker compose -f infrastructure/docker-compose/kafka/docker-compose.yml up -d
+ui-url:  http://localhost:9000
+```
+### Run the application
+3. Build the project
+```
+./gradlew build
+```
+4. Run the customer application
+```
+./gradlew :customer-service:bootRun
+url: http://localhost:8184
+```
+5. Run the order application
+```
+./gradlew :order-service:order-container:bootRun
+url: http://localhost:8181
+```
+
 
 This project uses [Gradle](https://gradle.org/).
 To build and run the application, use the *Gradle* tool window by clicking the Gradle icon in the right-hand toolbar,
