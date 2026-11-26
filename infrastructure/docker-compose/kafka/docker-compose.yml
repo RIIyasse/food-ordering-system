@@ -17,6 +17,14 @@ x-kafka-environment: &kafka-environment
   KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
   KAFKA_COMPRESSION_TYPE: producer
 
+# A broker is healthy once it answers API requests on its internal listener.
+x-kafka-healthcheck: &kafka-healthcheck
+  test: [ "CMD-SHELL", "kafka-broker-api-versions --bootstrap-server localhost:9092 > /dev/null 2>&1" ]
+  interval: 10s
+  timeout: 10s
+  retries: 12
+  start_period: 20s
+
 services:
   schema-registry:
     image: confluentinc/cp-schema-registry:${KAFKA_VERSION}
@@ -46,6 +54,7 @@ services:
       KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-broker-1:9092,LISTENER_LOCAL://localhost:19092
     volumes:
       - "./volumes/kafka/broker-1:/var/lib/kafka/data"
+    healthcheck: *kafka-healthcheck
     networks:
       - ${GLOBAL_NETWORK:-kafka}
   kafka-broker-2:
@@ -60,6 +69,7 @@ services:
       KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-broker-2:9092,LISTENER_LOCAL://localhost:29092
     volumes:
       - "./volumes/kafka/broker-2:/var/lib/kafka/data"
+    healthcheck: *kafka-healthcheck
     networks:
       - ${GLOBAL_NETWORK:-kafka}
   kafka-broker-3:
@@ -74,6 +84,7 @@ services:
       KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-broker-3:9092,LISTENER_LOCAL://localhost:39092
     volumes:
       - "./volumes/kafka/broker-3:/var/lib/kafka/data"
+    healthcheck: *kafka-healthcheck
     networks:
       - ${GLOBAL_NETWORK:-kafka}
   # Web UI on http://localhost:9000. Replaces kafka-manager (CMAK), which reads the cluster from ZooKeeper.
@@ -91,3 +102,49 @@ services:
       KAFKA_CLUSTERS_0_SCHEMAREGISTRY: http://schema-registry:8081
     networks:
       - ${GLOBAL_NETWORK:-kafka}
+
+  init-kafka:
+    image: confluentinc/cp-kafka:${KAFKA_VERSION}
+    # Start only once the 3 brokers are healthy: the topics use replication factor 3.
+    depends_on:
+      kafka-broker-1:
+        condition: service_healthy
+      kafka-broker-2:
+        condition: service_healthy
+      kafka-broker-3:
+        condition: service_healthy
+    entrypoint: [ '/bin/sh', '-c' ]
+    command: |
+      "
+      BOOTSTRAP=kafka-broker-1:9092,kafka-broker-2:9092,kafka-broker-3:9092
+
+      # block until the 3 brokers have joined the cluster
+      echo -e 'Waiting for the kafka cluster to be ready'
+      until [ $$(kafka-broker-api-versions --bootstrap-server $$BOOTSTRAP 2>/dev/null | grep -c '(id:') -ge 3 ]; do
+        echo -e 'Kafka cluster not ready yet, retrying in 5s'
+        sleep 5
+      done
+
+      echo -e 'Deleting kafka topics'
+      kafka-topics --bootstrap-server $$BOOTSTRAP --topic payment-request --delete --if-exists
+      kafka-topics --bootstrap-server $$BOOTSTRAP --topic payment-response --delete --if-exists
+      kafka-topics --bootstrap-server $$BOOTSTRAP --topic restaurant-approval-request --delete --if-exists
+      kafka-topics --bootstrap-server $$BOOTSTRAP --topic restaurant-approval-response --delete --if-exists
+      kafka-topics --bootstrap-server $$BOOTSTRAP --topic customer --delete --if-exists
+
+      echo -e 'Creating kafka topics'
+      kafka-topics --bootstrap-server $$BOOTSTRAP --create --if-not-exists --topic payment-request --replication-factor 3 --partitions 3
+      kafka-topics --bootstrap-server $$BOOTSTRAP --create --if-not-exists --topic payment-response --replication-factor 3 --partitions 3
+      kafka-topics --bootstrap-server $$BOOTSTRAP --create --if-not-exists --topic restaurant-approval-request --replication-factor 3 --partitions 3
+      kafka-topics --bootstrap-server $$BOOTSTRAP --create --if-not-exists --topic restaurant-approval-response --replication-factor 3 --partitions 3
+      kafka-topics --bootstrap-server $$BOOTSTRAP --create --if-not-exists --topic customer --replication-factor 3 --partitions 3
+
+      echo -e 'Successfully created the following topics:'
+      kafka-topics --bootstrap-server $$BOOTSTRAP --list
+      "
+    networks:
+      - ${GLOBAL_NETWORK:-kafka}
+
+networks:
+  food-ordering-system:
+    driver: bridge
