@@ -2,7 +2,6 @@ package com.ilyasse.foodordering.order.adapter.rest.exceptionadvice
 
 import com.ilyasse.foodordering.application.handler.ErrorDTO
 import com.ilyasse.foodordering.application.handler.GlobalExceptionHandler
-import com.ilyasse.foodordering.order.adapter.ai.exception.AIOrderNoteInterpreterException
 import com.ilyasse.foodordering.order.domain.exception.OrderDomainException
 import com.ilyasse.foodordering.order.domain.exception.OrderNotFoundException
 import org.springframework.http.HttpStatus
@@ -32,15 +31,4 @@ class OrderGlobalExceptionHandler : GlobalExceptionHandler() {
             message = exception.message ?: HttpStatus.NOT_FOUND.reasonPhrase,
         )
     }
-
-    @ExceptionHandler(AIOrderNoteInterpreterException::class)
-    @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
-    fun handleAIOrderInterpreterException(exception: OrderNotFoundException): ErrorDTO {
-        logger.error(exception.message)
-        return ErrorDTO(
-            reason = HttpStatus.INTERNAL_SERVER_ERROR.reasonPhrase,
-            message = exception.message ?: HttpStatus.NOT_FOUND.reasonPhrase,
-        )
-    }
-
 }
