@@ -1,4 +1,7 @@
 plugins {
-    // Aggregator module: has a version, but no sources and no jar.
-    id("buildlogic.convention.module-versioning")
+    id("buildlogic.convention.kotlin-module")
+}
+
+dependencies {
+    api(projects.common.commonDomain)
 }

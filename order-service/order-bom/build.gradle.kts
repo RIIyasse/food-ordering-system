@@ -9,13 +9,13 @@ plugins {
 
 dependencies {
     constraints {
-        api(projects.orderService.orderDomain.orderDomainCore)
-        api(projects.orderService.orderDomain.orderApplicationService)
+        api(projects.orderService.orderDomain)
         api(projects.orderService.orderApplication)
-        api(projects.orderService.orderDataaccess)
-        api(projects.orderService.orderMessaging)
-        api(projects.orderService.orderContainer)
-        api(projects.orderService.orderAi)
+        api(projects.orderService.adapters.orderAdapterRest)
+        api(projects.orderService.adapters.orderAdapterPersistence)
+        api(projects.orderService.adapters.orderAdapterMessaging)
+        api(projects.orderService.orderBootstrap)
+        api(projects.orderService.adapters.orderAdapterAi)
     }
 }
 

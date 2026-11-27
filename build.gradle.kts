@@ -7,7 +7,7 @@ plugins {
 }
 
 dependencies {
-    // Every module with code. Parent folders (common, order-service, order-domain) have no variants to
+    // Every module with code. Parent folders (common, order-service, adapters) have no variants to
     // aggregate and would fail the resolution; a new module is picked up as soon as it has a src folder.
     subprojects.filter { it.file("src").isDirectory }.forEach { testReportAggregation(project(it.path)) }
 }

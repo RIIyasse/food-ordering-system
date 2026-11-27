@@ -24,9 +24,9 @@ Implements [ADR-0001](../adr/0001-sync-customer-data.md).
 - [ ] Publish update and delete events.
 
 ### 3. order-service
-- [ ] Input port in `order-application-service` (e.g. `CustomerMessageListener`).
-- [ ] Output port `CustomerRepository.save(customer)` + upsert implementation in `order-dataaccess`.
-- [ ] Kafka listener in `order-messaging` consuming the customer topic and calling the input port.
+- [ ] Input port in `order-application` (e.g. `CustomerMessageListener`).
+- [ ] Output port `CustomerRepository.save(customer)` + upsert implementation in `order-adapter-persistence`.
+- [ ] Kafka listener in `order-adapter-messaging` consuming the customer topic and calling the input port.
 - [ ] No change to the order creation flow.
 
 ### 4. Tests

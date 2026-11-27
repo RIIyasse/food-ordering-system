@@ -43,21 +43,23 @@ plugins {
     // Use the Foojay Toolchains plugin to automatically download JDKs required by subprojects.
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
-// Type-safe project accessors: depend on modules as `projects.orderService.orderDomain.orderDomainCore`
+// Type-safe project accessors: depend on modules as `projects.orderService.orderDomain`
 // instead of path strings, so a typo fails when the build script compiles.
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
-// order-service and order-domain are aggregators: they group modules but produce no jar
+// order-service is an aggregator: it groups modules but produces no jar
 // (like a Maven parent with <packaging>pom</packaging>).
 include(":order-service")
 include(":order-service:order-bom")
 include(":order-service:order-domain")
-include(":order-service:order-domain:order-domain-core")
-include(":order-service:order-domain:order-application-service")
 include(":order-service:order-application")
-include(":order-service:order-dataaccess")
-include(":order-service:order-messaging")
-include(":order-service:order-container")
+// adapters is an aggregator too: it groups the adapter modules (the outside of the hexagon).
+include(":order-service:adapters")
+include(":order-service:adapters:order-adapter-rest")
+include(":order-service:adapters:order-adapter-persistence")
+include(":order-service:adapters:order-adapter-messaging")
+include(":order-service:adapters:order-adapter-ai")
+include(":order-service:order-bootstrap")
 
 // common is an aggregator too: it groups the modules shared by every service.
 include(":common")
@@ -69,5 +71,4 @@ include(":common:common-application")
 // `implementation("com.ilyasse.foodordering:kafka-producer")`, and Gradle builds them from source.
 includeBuild("infrastructure")
 
-include("order-service:order-ai")
 include("customer-service")
