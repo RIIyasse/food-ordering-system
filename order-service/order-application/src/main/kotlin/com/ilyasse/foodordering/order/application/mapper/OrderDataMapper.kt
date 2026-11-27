@@ -3,11 +3,11 @@ package com.ilyasse.foodordering.order.application.mapper
 import com.ilyasse.foodordering.common.domain.valueobject.CustomerId
 import com.ilyasse.foodordering.common.domain.valueobject.Money
 import com.ilyasse.foodordering.common.domain.valueobject.RestaurantId
-import com.ilyasse.foodordering.order.application.dto.create.CreateOrderCommand
-import com.ilyasse.foodordering.order.application.dto.create.CreateOrderResponse
-import com.ilyasse.foodordering.order.application.dto.create.OrderAddress
-import com.ilyasse.foodordering.order.application.dto.create.OrderItemDTO
-import com.ilyasse.foodordering.order.application.dto.track.TrackOrderResponse
+import com.ilyasse.foodordering.order.application.port.input.usecase.dto.createorder.CreateOrderCommand
+import com.ilyasse.foodordering.order.application.port.input.usecase.dto.createorder.CreateOrderResponse
+import com.ilyasse.foodordering.order.application.port.input.usecase.dto.createorder.OrderAddress
+import com.ilyasse.foodordering.order.application.port.input.usecase.dto.createorder.OrderItemDTO
+import com.ilyasse.foodordering.order.application.port.input.usecase.dto.trackorder.TrackOrderResponse
 import com.ilyasse.foodordering.order.domain.entity.Order
 import com.ilyasse.foodordering.order.domain.entity.OrderItem
 import com.ilyasse.foodordering.order.domain.entity.Restaurant
@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component
 
 /** Converts between the use case DTOs and the domain objects, so the DTOs stay free of domain types. */
 @Component
-class OrderDataMapper {
+internal class OrderDataMapper {
 
     /** A Restaurant holding only the ids, used to look up the real restaurant and its products. */
     fun createOrderCommandToRestaurant(command: CreateOrderCommand): Restaurant =

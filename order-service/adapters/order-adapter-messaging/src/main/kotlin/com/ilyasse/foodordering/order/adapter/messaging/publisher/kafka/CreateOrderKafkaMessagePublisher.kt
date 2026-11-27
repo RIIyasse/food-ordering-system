@@ -3,7 +3,7 @@ package com.ilyasse.foodordering.order.adapter.messaging.publisher.kafka
 import com.ilyasse.foodordering.kafka.order.avro.model.PaymentRequestAvroModel
 import com.ilyasse.foodordering.kafka.producer.service.KafkaProducer
 import com.ilyasse.foodordering.order.application.config.OrderServiceConfigData
-import com.ilyasse.foodordering.order.application.ports.output.publisher.payment.OrderCreatedPaymentRequestMessagePublisher
+import com.ilyasse.foodordering.order.application.port.output.messaging.OrderCreatedPaymentRequestMessagePublisher
 import com.ilyasse.foodordering.order.domain.event.OrderCreatedEvent
 import com.ilyasse.foodordering.order.adapter.messaging.mapper.OrderMessagingDataMapper
 import com.ilyasse.foodordering.order.adapter.messaging.whenComplete

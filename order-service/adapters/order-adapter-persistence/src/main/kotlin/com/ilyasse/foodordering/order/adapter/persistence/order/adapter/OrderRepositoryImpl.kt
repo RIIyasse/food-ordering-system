@@ -1,6 +1,6 @@
 package com.ilyasse.foodordering.order.adapter.persistence.order.adapter
 
-import com.ilyasse.foodordering.order.application.ports.output.repository.OrderRepository
+import com.ilyasse.foodordering.order.application.port.output.persistence.OrderRepository
 import com.ilyasse.foodordering.order.adapter.persistence.order.mapper.OrderDataAccessMapper
 import com.ilyasse.foodordering.order.adapter.persistence.order.repository.OrderJpaRepository
 import com.ilyasse.foodordering.order.domain.entity.Order

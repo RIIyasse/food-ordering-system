@@ -2,7 +2,7 @@ package com.ilyasse.foodordering.order.adapter.ai.interpreter.adapter
 
 import com.ilyasse.foodordering.common.domain.valueobject.OrderPreferences
 import com.ilyasse.foodordering.order.adapter.ai.exception.AIOrderNoteInterpreterException
-import com.ilyasse.foodordering.order.application.ports.output.ai.OrderNoteInterpreter
+import com.ilyasse.foodordering.order.application.port.output.ai.OrderNoteInterpreter
 import org.slf4j.LoggerFactory
 import org.springframework.ai.chat.client.ChatClient
 import org.springframework.ai.chat.prompt.PromptTemplate

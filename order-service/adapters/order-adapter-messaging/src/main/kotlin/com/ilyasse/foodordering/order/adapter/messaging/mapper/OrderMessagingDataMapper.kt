@@ -6,8 +6,8 @@ import com.ilyasse.foodordering.kafka.order.avro.model.PaymentResponseAvroModel
 import com.ilyasse.foodordering.kafka.order.avro.model.RestaurantApprovalRequestAvroModel
 import com.ilyasse.foodordering.kafka.order.avro.model.RestaurantApprovalResponseAvroModel
 import com.ilyasse.foodordering.kafka.order.avro.model.RestaurantOrderStatus
-import com.ilyasse.foodordering.order.application.dto.message.PaymentResponse
-import com.ilyasse.foodordering.order.application.dto.message.RestaurantApprovalResponse
+import com.ilyasse.foodordering.order.application.port.input.messaging.dto.PaymentResponse
+import com.ilyasse.foodordering.order.application.port.input.messaging.dto.RestaurantApprovalResponse
 import com.ilyasse.foodordering.order.domain.entity.Order
 import com.ilyasse.foodordering.order.domain.event.OrderCancelledEvent
 import com.ilyasse.foodordering.order.domain.event.OrderCreatedEvent
