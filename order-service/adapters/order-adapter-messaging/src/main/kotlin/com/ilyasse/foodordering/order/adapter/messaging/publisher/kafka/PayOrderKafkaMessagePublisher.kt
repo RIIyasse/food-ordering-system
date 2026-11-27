@@ -27,7 +27,7 @@ class PayOrderKafkaMessagePublisher(
 
         val restaurantApprovalRequestAvroModel = orderMessagingDataMapper.orderPaidEventToRestaurantApprovalRequestAvroModel(event)
 
-        kafkaProducer.send(orderMessagingConfigData.paymentRequestTopicName, orderId, restaurantApprovalRequestAvroModel)
+        kafkaProducer.send(orderMessagingConfigData.restaurantApprovalRequestTopicName, orderId, restaurantApprovalRequestAvroModel)
             .whenComplete(
                 onSuccess = { result -> onSuccess(result) },
                 onFailure = { throwable -> onFailure(restaurantApprovalRequestAvroModel, throwable) }
