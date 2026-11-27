@@ -10,4 +10,5 @@ dependencies {
     implementation("com.ilyasse.foodordering:kafka-producer")
     implementation("com.ilyasse.foodordering:kafka-consumer")
     implementation("com.ilyasse.foodordering:kafka-model") // Avro classes (PaymentRequestAvroModel, ...)
+    implementation(libs.springBootStarter)                  // @ConfigurationProperties for OrderMessagingConfigData
 }

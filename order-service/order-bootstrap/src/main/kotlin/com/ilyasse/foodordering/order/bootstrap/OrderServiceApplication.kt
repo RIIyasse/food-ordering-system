@@ -9,7 +9,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories
 // The JPA entities and repositories live in order-adapter-persistence, outside this package.
 @EnableJpaRepositories(basePackages = ["com.ilyasse.foodordering.order.adapter.persistence"])
 @EntityScan(basePackages = ["com.ilyasse.foodordering.order.adapter.persistence"])
-// Registers the @ConfigurationProperties classes of every module (OrderServiceConfigData, the kafka-config-data classes).
+// Registers the @ConfigurationProperties classes of every module (OrderMessagingConfigData, the kafka-config-data classes).
 @ConfigurationPropertiesScan("com.ilyasse.foodordering")
 @SpringBootApplication(scanBasePackages = ["com.ilyasse.foodordering"])
 class OrderServiceApplication

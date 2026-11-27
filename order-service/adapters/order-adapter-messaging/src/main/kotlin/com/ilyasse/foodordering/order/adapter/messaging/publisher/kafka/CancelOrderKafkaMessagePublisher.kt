@@ -2,7 +2,7 @@ package com.ilyasse.foodordering.order.adapter.messaging.publisher.kafka
 
 import com.ilyasse.foodordering.kafka.order.avro.model.PaymentRequestAvroModel
 import com.ilyasse.foodordering.kafka.producer.service.KafkaProducer
-import com.ilyasse.foodordering.order.application.config.OrderServiceConfigData
+import com.ilyasse.foodordering.order.adapter.messaging.config.OrderMessagingConfigData
 import com.ilyasse.foodordering.order.application.port.output.messaging.OrderCancelledPaymentRequestMessagePublisher
 import com.ilyasse.foodordering.order.domain.event.OrderCancelledEvent
 import com.ilyasse.foodordering.order.adapter.messaging.mapper.OrderMessagingDataMapper
@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component
 @Component
 class CancelOrderKafkaMessagePublisher(
     private val orderMessagingDataMapper: OrderMessagingDataMapper,
-    private val orderServiceConfigData: OrderServiceConfigData,
+    private val orderMessagingConfigData: OrderMessagingConfigData,
     private val kafkaProducer: KafkaProducer<String, PaymentRequestAvroModel>
 
 ) : OrderCancelledPaymentRequestMessagePublisher {
@@ -27,7 +27,7 @@ class CancelOrderKafkaMessagePublisher(
 
         val paymentRequestAvroModel = orderMessagingDataMapper.orderCancelledEventToPaymentRequestAvroModel(event)
 
-        kafkaProducer.send(orderServiceConfigData.paymentRequestTopicName, orderId, paymentRequestAvroModel)
+        kafkaProducer.send(orderMessagingConfigData.paymentRequestTopicName, orderId, paymentRequestAvroModel)
             .whenComplete (
                 onSuccess = { result -> onSuccess(result) },
                 onFailure = { throwable -> onFailure(paymentRequestAvroModel, throwable) }
