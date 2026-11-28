@@ -22,12 +22,20 @@ ui-url:  http://localhost:9000
 ./gradlew :customer-service:bootRun
 url: http://localhost:8184
 ```
-5. Run the order application
+5. Run the restaurant application (before the order application: it creates the `restaurant` schema and the
+   `order_restaurant_m_view` view the order service reads)
+```
+./gradlew :restaurant-service:restaurant-bootstrap:bootRun
+url: http://localhost:8183
+```
+It consumes the `restaurant-approval-request` topic and publishes the answers to `restaurant-approval-response`
+through an outbox table (`restaurant.order_outbox`), sent every 10 s by a scheduler.
+6. Run the order application
 ```
 ./gradlew :order-service:order-bootstrap:bootRun
 url: http://localhost:8181
 ```
-6. Run the payment application
+7. Run the payment application
 ```
 ./gradlew :payment-service:payment-bootstrap:bootRun
 url: http://localhost:8182
@@ -38,7 +46,7 @@ It consumes the `payment-request` topic and publishes the answers to `payment-re
 ### Integration tests
 `./gradlew build` runs the unit tests only. The tests tagged `integration` need the PostgreSQL database (step 1):
 ```
-./gradlew :payment-service:payment-bootstrap:integrationTest
+./gradlew :payment-service:payment-bootstrap:integrationTest :restaurant-service:restaurant-bootstrap:integrationTest
 ```
 
 
@@ -63,7 +71,9 @@ This project is a multi-module build. It currently contains the `order-service` 
 Module versions are declared in `order-service/gradle.properties`.
 The `payment-service` module has the same layout: `payment-domain`, `payment-application`, the `adapters` group
 (`payment-adapter-persistence`, `payment-adapter-messaging`), `payment-bootstrap` and `payment-bom`
-(versions in `payment-service/gradle.properties`).
+(versions in `payment-service/gradle.properties`). `restaurant-service` follows it too: `restaurant-domain`,
+`restaurant-application`, `adapters` (`restaurant-adapter-persistence`, `restaurant-adapter-messaging`),
+`restaurant-bootstrap` and `restaurant-bom` (versions in `restaurant-service/gradle.properties`).
 The `infrastructure` build holds the modules shared by the services: `kafka` (config data, consumer, producer, Avro model),
 `outbox` and `saga`.
 The shared build logic was extracted to convention plugins located in the `build-logic` included build (shared with `infrastructure`).

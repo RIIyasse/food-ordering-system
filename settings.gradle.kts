@@ -71,6 +71,16 @@ include(":payment-service:adapters:payment-adapter-persistence")
 include(":payment-service:adapters:payment-adapter-messaging")
 include(":payment-service:payment-bootstrap")
 
+// restaurant-service: same layout as order-service (domain, application, adapters, bootstrap, bom).
+include(":restaurant-service")
+include(":restaurant-service:restaurant-bom")
+include(":restaurant-service:restaurant-domain")
+include(":restaurant-service:restaurant-application")
+include(":restaurant-service:adapters")
+include(":restaurant-service:adapters:restaurant-adapter-persistence")
+include(":restaurant-service:adapters:restaurant-adapter-messaging")
+include(":restaurant-service:restaurant-bootstrap")
+
 // common is an aggregator too: it groups the modules shared by every service.
 include(":common")
 include(":common:common-domain")

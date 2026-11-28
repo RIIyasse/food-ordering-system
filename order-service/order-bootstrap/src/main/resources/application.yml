@@ -27,12 +27,10 @@ spring:
     init:
       mode: always
       platform: postgres
-      schema-locations:
-        - classpath:init-order-schema.sql
-        - classpath:init-restaurant-schema.sql
-      data-locations:
-        - classpath:init-restaurant-data.sql
-        - classpath:init-customer-data.sql
+      # Only the order schema: the restaurant schema (and the view the order service reads) belongs to
+      # restaurant-service, so start restaurant-service first.
+      schema-locations: classpath:init-order-schema.sql
+      data-locations: classpath:init-customer-data.sql
   ai:
     openai:
       api-key: ${GROQ_API_KEY}
