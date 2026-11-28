@@ -1,7 +1,13 @@
 package com.ilyasse.foodordering.order.domain.entity
 
 import com.ilyasse.foodordering.common.domain.ddd.AggregateRoot
-import com.ilyasse.foodordering.common.domain.valueobject.*
+import com.ilyasse.foodordering.common.domain.valueobject.CustomerId
+import com.ilyasse.foodordering.common.domain.valueobject.Money
+import com.ilyasse.foodordering.common.domain.valueobject.OrderId
+import com.ilyasse.foodordering.common.domain.valueobject.OrderPreferences
+import com.ilyasse.foodordering.common.domain.valueobject.OrderStatus
+import com.ilyasse.foodordering.common.domain.valueobject.RestaurantId
+import com.ilyasse.foodordering.common.domain.valueobject.sum
 import com.ilyasse.foodordering.order.domain.exception.OrderDomainException
 import com.ilyasse.foodordering.order.domain.valueobject.OrderItemId
 import com.ilyasse.foodordering.order.domain.valueobject.StreetAddress

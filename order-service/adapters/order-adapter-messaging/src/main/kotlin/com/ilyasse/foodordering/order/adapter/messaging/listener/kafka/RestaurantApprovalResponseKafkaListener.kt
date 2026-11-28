@@ -3,7 +3,7 @@ package com.ilyasse.foodordering.order.adapter.messaging.listener.kafka
 import com.ilyasse.foodordering.KafkaConsumer
 import com.ilyasse.foodordering.kafka.order.avro.model.OrderApprovalStatus
 import com.ilyasse.foodordering.kafka.order.avro.model.RestaurantApprovalResponseAvroModel
-import com.ilyasse.foodordering.order.application.port.input.messaging.RestaurantResponseMessageListener
+import com.ilyasse.foodordering.order.application.messaging.restaurantresponse.RestaurantResponseMessageListener
 import com.ilyasse.foodordering.order.adapter.messaging.mapper.OrderMessagingDataMapper
 import org.slf4j.LoggerFactory
 import org.springframework.kafka.annotation.KafkaListener

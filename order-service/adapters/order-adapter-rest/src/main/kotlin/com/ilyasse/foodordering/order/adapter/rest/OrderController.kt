@@ -1,15 +1,20 @@
 package com.ilyasse.foodordering.order.adapter.rest
 
 import com.ilyasse.foodordering.application.log.Loggable
-import com.ilyasse.foodordering.order.application.port.input.usecase.dto.createorder.CreateOrderCommand
-import com.ilyasse.foodordering.order.application.port.input.usecase.dto.createorder.CreateOrderResponse
-import com.ilyasse.foodordering.order.application.port.input.usecase.dto.trackorder.TrackOrderQuery
-import com.ilyasse.foodordering.order.application.port.input.usecase.dto.trackorder.TrackOrderResponse
-import com.ilyasse.foodordering.order.application.port.input.usecase.CreateOrderUseCase
-import com.ilyasse.foodordering.order.application.port.input.usecase.TrackOrderUseCase
+import com.ilyasse.foodordering.order.application.usecase.createorder.CreateOrderUseCase
+import com.ilyasse.foodordering.order.application.usecase.createorder.dto.CreateOrderCommand
+import com.ilyasse.foodordering.order.application.usecase.createorder.dto.CreateOrderResponse
+import com.ilyasse.foodordering.order.application.usecase.trackorder.TrackOrderUseCase
+import com.ilyasse.foodordering.order.application.usecase.trackorder.dto.TrackOrderQuery
+import com.ilyasse.foodordering.order.application.usecase.trackorder.dto.TrackOrderResponse
 import org.springframework.http.ResponseEntity
-import org.springframework.web.bind.annotation.*
-import java.util.*
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RestController
+import java.util.UUID
 
 @RestController
 @RequestMapping("/orders")

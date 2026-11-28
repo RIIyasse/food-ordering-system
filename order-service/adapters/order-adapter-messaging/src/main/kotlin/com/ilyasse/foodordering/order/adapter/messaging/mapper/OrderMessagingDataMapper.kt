@@ -1,19 +1,20 @@
 package com.ilyasse.foodordering.order.adapter.messaging.mapper
 
+import com.ilyasse.foodordering.common.domain.valueobject.OrderApprovalStatus
+import com.ilyasse.foodordering.common.domain.valueobject.PaymentStatus
 import com.ilyasse.foodordering.kafka.order.avro.model.PaymentOrderStatus
 import com.ilyasse.foodordering.kafka.order.avro.model.PaymentRequestAvroModel
 import com.ilyasse.foodordering.kafka.order.avro.model.PaymentResponseAvroModel
+import com.ilyasse.foodordering.kafka.order.avro.model.Product
 import com.ilyasse.foodordering.kafka.order.avro.model.RestaurantApprovalRequestAvroModel
 import com.ilyasse.foodordering.kafka.order.avro.model.RestaurantApprovalResponseAvroModel
 import com.ilyasse.foodordering.kafka.order.avro.model.RestaurantOrderStatus
-import com.ilyasse.foodordering.order.application.port.input.messaging.dto.PaymentResponse
-import com.ilyasse.foodordering.order.application.port.input.messaging.dto.RestaurantApprovalResponse
+import com.ilyasse.foodordering.order.application.messaging.paymentresponse.dto.PaymentResponse
+import com.ilyasse.foodordering.order.application.messaging.restaurantresponse.dto.RestaurantApprovalResponse
 import com.ilyasse.foodordering.order.domain.entity.Order
 import com.ilyasse.foodordering.order.domain.event.OrderCancelledEvent
 import com.ilyasse.foodordering.order.domain.event.OrderCreatedEvent
 import com.ilyasse.foodordering.order.domain.event.OrderPaidEvent
-import com.ilyasse.foodordering.common.domain.valueobject.OrderApprovalStatus
-import com.ilyasse.foodordering.common.domain.valueobject.PaymentStatus
 import org.springframework.stereotype.Component
 import java.util.UUID
 import kotlin.time.Instant
@@ -23,13 +24,13 @@ import kotlin.time.toKotlinInstant
 @Component
 class OrderMessagingDataMapper {
 
-    fun orderCreatedEventToPaymentRequestAvroModel(orderCreatedEvent: com.ilyasse.foodordering.order.domain.event.OrderCreatedEvent): PaymentRequestAvroModel =
+    fun orderCreatedEventToPaymentRequestAvroModel(orderCreatedEvent: OrderCreatedEvent): PaymentRequestAvroModel =
         paymentRequest(orderCreatedEvent.order, orderCreatedEvent.occuredAt, PaymentOrderStatus.PENDING)
 
-    fun orderCancelledEventToPaymentRequestAvroModel(orderCancelledEvent: com.ilyasse.foodordering.order.domain.event.OrderCancelledEvent): PaymentRequestAvroModel =
+    fun orderCancelledEventToPaymentRequestAvroModel(orderCancelledEvent: OrderCancelledEvent): PaymentRequestAvroModel =
         paymentRequest(orderCancelledEvent.order, orderCancelledEvent.occuredAt, PaymentOrderStatus.CANCELLED)
 
-    private fun paymentRequest(order: com.ilyasse.foodordering.order.domain.entity.Order, occurredAt: Instant, status: PaymentOrderStatus): PaymentRequestAvroModel =
+    private fun paymentRequest(order: Order, occurredAt: Instant, status: PaymentOrderStatus): PaymentRequestAvroModel =
         PaymentRequestAvroModel.newBuilder()
             .setId(UUID.randomUUID())
             .setSagaId(order.id.value)
@@ -40,12 +41,12 @@ class OrderMessagingDataMapper {
             .setPaymentOrderStatus(status)
             .build()
 
-    fun orderPaidEventToRestaurantApprovalRequestAvroModel(orderPaidEvent: com.ilyasse.foodordering.order.domain.event.OrderPaidEvent): RestaurantApprovalRequestAvroModel {
+    fun orderPaidEventToRestaurantApprovalRequestAvroModel(orderPaidEvent: OrderPaidEvent): RestaurantApprovalRequestAvroModel {
 
-        val products: List<com.ilyasse.foodordering.kafka.order.avro.model.Product> =
+        val products: List<Product> =
             orderPaidEvent.order.orderItems.stream()
                 .map { item ->
-                    com.ilyasse.foodordering.kafka.order.avro.model.Product.newBuilder().setId(item.product.id.value.toString())
+                    Product.newBuilder().setId(item.product.id.value.toString())
                         .setQuantity(item.quantity).build()
                 }
                 .toList()
