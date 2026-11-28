@@ -6,7 +6,7 @@ import com.ilyasse.foodordering.order.adapter.messaging.config.OrderMessagingCon
 import com.ilyasse.foodordering.order.application.port.output.messaging.OrderCreatedPaymentRequestMessagePublisher
 import com.ilyasse.foodordering.order.domain.event.OrderCreatedEvent
 import com.ilyasse.foodordering.order.adapter.messaging.mapper.OrderMessagingDataMapper
-import com.ilyasse.foodordering.order.adapter.messaging.whenComplete
+import com.ilyasse.foodordering.kafka.producer.whenComplete
 import org.slf4j.LoggerFactory
 import org.springframework.kafka.support.SendResult
 import org.springframework.stereotype.Component

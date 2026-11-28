@@ -61,6 +61,16 @@ include(":order-service:adapters:order-adapter-messaging")
 include(":order-service:adapters:order-adapter-ai")
 include(":order-service:order-bootstrap")
 
+// payment-service: same layout as order-service (domain, application, adapters, bootstrap, bom).
+include(":payment-service")
+include(":payment-service:payment-bom")
+include(":payment-service:payment-domain")
+include(":payment-service:payment-application")
+include(":payment-service:adapters")
+include(":payment-service:adapters:payment-adapter-persistence")
+include(":payment-service:adapters:payment-adapter-messaging")
+include(":payment-service:payment-bootstrap")
+
 // common is an aggregator too: it groups the modules shared by every service.
 include(":common")
 include(":common:common-domain")

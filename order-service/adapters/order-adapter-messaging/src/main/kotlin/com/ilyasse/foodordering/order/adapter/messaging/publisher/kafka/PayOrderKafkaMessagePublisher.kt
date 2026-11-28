@@ -4,7 +4,7 @@ import com.ilyasse.foodordering.kafka.order.avro.model.RestaurantApprovalRequest
 import com.ilyasse.foodordering.kafka.producer.service.KafkaProducer
 import com.ilyasse.foodordering.order.adapter.messaging.config.OrderMessagingConfigData
 import com.ilyasse.foodordering.order.adapter.messaging.mapper.OrderMessagingDataMapper
-import com.ilyasse.foodordering.order.adapter.messaging.whenComplete
+import com.ilyasse.foodordering.kafka.producer.whenComplete
 import com.ilyasse.foodordering.order.application.port.output.messaging.OrderPaidRestaurantRequestMessagePublisher
 import org.slf4j.LoggerFactory
 import org.springframework.kafka.support.SendResult

@@ -52,3 +52,8 @@ include(":kafka:kafka-config-data")
 include(":kafka:kafka-consumer")
 include(":kafka:kafka-producer")
 include(":kafka:kafka-model")
+
+// Outbox pattern: OutboxStatus, OutboxScheduler and the scheduling configuration.
+include(":outbox")
+// Saga constants shared by the services taking part in the order saga.
+include(":saga")

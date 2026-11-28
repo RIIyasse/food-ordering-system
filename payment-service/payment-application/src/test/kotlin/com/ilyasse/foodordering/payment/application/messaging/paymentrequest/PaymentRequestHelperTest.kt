@@ -1,0 +1,164 @@
+package com.ilyasse.foodordering.payment.application.messaging.paymentrequest
+
+import com.ilyasse.foodordering.common.domain.valueobject.CustomerId
+import com.ilyasse.foodordering.common.domain.valueobject.Money
+import com.ilyasse.foodordering.common.domain.valueobject.OrderId
+import com.ilyasse.foodordering.common.domain.valueobject.PaymentOrderStatus
+import com.ilyasse.foodordering.common.domain.valueobject.PaymentStatus
+import com.ilyasse.foodordering.outbox.OutboxStatus
+import com.ilyasse.foodordering.payment.application.messaging.paymentrequest.dto.PaymentRequest
+import com.ilyasse.foodordering.payment.application.outbox.model.OrderOutboxMessage
+import com.ilyasse.foodordering.payment.application.outbox.scheduler.OrderOutboxHelper
+import com.ilyasse.foodordering.payment.application.port.output.messaging.PaymentResponseMessagePublisher
+import com.ilyasse.foodordering.payment.application.port.output.persistence.CreditEntryRepository
+import com.ilyasse.foodordering.payment.application.port.output.persistence.CreditHistoryRepository
+import com.ilyasse.foodordering.payment.application.port.output.persistence.OrderOutboxRepository
+import com.ilyasse.foodordering.payment.application.port.output.persistence.PaymentRepository
+import com.ilyasse.foodordering.payment.domain.PaymentDomainServiceImpl
+import com.ilyasse.foodordering.payment.domain.entity.CreditEntry
+import com.ilyasse.foodordering.payment.domain.entity.CreditHistory
+import com.ilyasse.foodordering.payment.domain.entity.Payment
+import com.ilyasse.foodordering.payment.domain.exception.PaymentNotFoundException
+import com.ilyasse.foodordering.payment.domain.valueobject.CreditEntryId
+import com.ilyasse.foodordering.payment.domain.valueobject.TransactionType
+import com.ilyasse.foodordering.saga.SagaConstants.ORDER_SAGA_NAME
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatExceptionOfType
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.eq
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.whenever
+import java.math.BigDecimal
+import java.util.UUID
+import kotlin.time.Clock
+
+/**
+ * Tests a payment request from the input port to what reaches the output ports. The domain and the
+ * outbox helper are the real ones; only the repositories and the publisher are mocks.
+ */
+class PaymentRequestHelperTest {
+    private val paymentRepository: PaymentRepository = mock()
+    private val creditEntryRepository: CreditEntryRepository = mock()
+    private val creditHistoryRepository: CreditHistoryRepository = mock()
+    private val orderOutboxRepository: OrderOutboxRepository = mock()
+    private val publisher: PaymentResponseMessagePublisher = mock()
+
+    private val paymentRequestHelper = PaymentRequestHelper(
+        paymentDomainService = PaymentDomainServiceImpl(),
+        paymentRepository = paymentRepository,
+        creditEntryRepository = creditEntryRepository,
+        creditHistoryRepository = creditHistoryRepository,
+        orderOutboxHelper = OrderOutboxHelper(orderOutboxRepository),
+        paymentResponseMessagePublisher = publisher,
+    )
+
+    private val customerId = CustomerId.new()
+
+    @BeforeEach
+    fun stubPorts() {
+        // 500.00 of credit, matching a history of 700.00 credited and 200.00 debited.
+        whenever(creditEntryRepository.findByCustomerId(customerId))
+            .thenReturn(CreditEntry(CreditEntryId.new(), customerId, Money("500.00")))
+        whenever(creditHistoryRepository.findByCustomerId(customerId)).thenReturn(
+            listOf(
+                CreditHistory(customerId, Money("700.00"), TransactionType.CREDIT),
+                CreditHistory(customerId, Money("200.00"), TransactionType.DEBIT),
+            )
+        )
+        whenever(orderOutboxRepository.save(any())).thenAnswer { it.arguments[0] }
+    }
+
+    @Test
+    fun `saves the payment, the new credit and a STARTED outbox message with the response`() {
+        val request = paymentRequest(price = "100.00")
+
+        paymentRequestHelper.persistPayment(request)
+
+        val payment = argumentCaptor<Payment>().apply { verify(paymentRepository).save(capture()) }.firstValue
+        assertThat(payment.orderId.value).isEqualTo(request.orderId)
+        assertThat(payment.paymentStatus).isEqualTo(PaymentStatus.COMPLETED)
+
+        val credit = argumentCaptor<CreditEntry>().apply { verify(creditEntryRepository).save(capture()) }.firstValue
+        assertThat(credit.totalCreditAmount).isEqualTo(Money("400.00"))
+        val history = argumentCaptor<CreditHistory>().apply { verify(creditHistoryRepository).save(capture()) }.firstValue
+        assertThat(history.transactionType).isEqualTo(TransactionType.DEBIT)
+
+        val outbox = savedOutboxMessage()
+        assertThat(outbox.sagaId).isEqualTo(request.sagaId)
+        assertThat(outbox.type).isEqualTo(ORDER_SAGA_NAME)
+        assertThat(outbox.outboxStatus).isEqualTo(OutboxStatus.STARTED)
+        assertThat(outbox.paymentStatus).isEqualTo(PaymentStatus.COMPLETED)
+        assertThat(outbox.payload.paymentId).isEqualTo(payment.id.value)
+        assertThat(outbox.payload.price).isEqualByComparingTo("100.00")
+    }
+
+    @Test
+    fun `keeps the customer's credit unchanged when the payment fails`() {
+        paymentRequestHelper.persistPayment(paymentRequest(price = "600.00")) // more than the 500.00 left
+
+        verify(paymentRepository).save(any())
+        verify(creditEntryRepository, never()).save(any())
+        verify(creditHistoryRepository, never()).save(any())
+        val outbox = savedOutboxMessage()
+        assertThat(outbox.paymentStatus).isEqualTo(PaymentStatus.FAILED)
+        assertThat(outbox.payload.failureMessages).isNotEmpty()
+    }
+
+    @Test
+    fun `publishes the response again instead of paying twice when the request was already answered`() {
+        val request = paymentRequest(price = "100.00")
+        val alreadySent = mock<OrderOutboxMessage>()
+        whenever(
+            orderOutboxRepository.findByTypeAndSagaIdAndPaymentStatusAndOutboxStatus(
+                ORDER_SAGA_NAME, request.sagaId, PaymentStatus.COMPLETED, OutboxStatus.COMPLETED,
+            )
+        ).thenReturn(alreadySent)
+
+        paymentRequestHelper.persistPayment(request)
+
+        verify(publisher).publish(eq(alreadySent), any())
+        verify(paymentRepository, never()).save(any())
+        verify(orderOutboxRepository, never()).save(any())
+    }
+
+    @Test
+    fun `gives the price back when the payment is cancelled`() {
+        val request = paymentRequest(price = "100.00", status = PaymentOrderStatus.CANCELLED)
+        whenever(paymentRepository.findByOrderId(request.orderId)).thenReturn(
+            Payment(OrderId(request.orderId), customerId, Money("100.00"), paymentStatus = PaymentStatus.COMPLETED)
+        )
+
+        paymentRequestHelper.persistCancelPayment(request)
+
+        val credit = argumentCaptor<CreditEntry>().apply { verify(creditEntryRepository).save(capture()) }.firstValue
+        assertThat(credit.totalCreditAmount).isEqualTo(Money("600.00"))
+        assertThat(savedOutboxMessage().paymentStatus).isEqualTo(PaymentStatus.CANCELLED)
+    }
+
+    @Test
+    fun `rejects the cancellation of a payment that does not exist`() {
+        val request = paymentRequest(price = "100.00", status = PaymentOrderStatus.CANCELLED)
+
+        assertThatExceptionOfType(PaymentNotFoundException::class.java)
+            .isThrownBy { paymentRequestHelper.persistCancelPayment(request) }
+        verify(orderOutboxRepository, never()).save(any())
+    }
+
+    private fun savedOutboxMessage(): OrderOutboxMessage =
+        argumentCaptor<OrderOutboxMessage>().apply { verify(orderOutboxRepository).save(capture()) }.firstValue
+
+    private fun paymentRequest(price: String, status: PaymentOrderStatus = PaymentOrderStatus.PENDING) = PaymentRequest(
+        id = UUID.randomUUID(),
+        sagaId = UUID.randomUUID(),
+        orderId = UUID.randomUUID(),
+        customerId = customerId.value,
+        price = BigDecimal(price),
+        createdAt = Clock.System.now(),
+        paymentOrderStatus = status,
+    )
+}

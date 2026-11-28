@@ -27,6 +27,19 @@ url: http://localhost:8184
 ./gradlew :order-service:order-bootstrap:bootRun
 url: http://localhost:8181
 ```
+6. Run the payment application
+```
+./gradlew :payment-service:payment-bootstrap:bootRun
+url: http://localhost:8182
+```
+It consumes the `payment-request` topic and publishes the answers to `payment-response` through an outbox table
+(`payment.order_outbox`), sent every 10 s by a scheduler.
+
+### Integration tests
+`./gradlew build` runs the unit tests only. The tests tagged `integration` need the PostgreSQL database (step 1):
+```
+./gradlew :payment-service:payment-bootstrap:integrationTest
+```
 
 
 This project uses [Gradle](https://gradle.org/).
@@ -48,6 +61,11 @@ This project is a multi-module build. It currently contains the `order-service` 
 `order-domain`, `order-application`, the `adapters` group (`order-adapter-rest`, `order-adapter-persistence`, `order-adapter-messaging`, `order-adapter-ai`),
 `order-bootstrap` and the `order-bom` bill of materials.
 Module versions are declared in `order-service/gradle.properties`.
+The `payment-service` module has the same layout: `payment-domain`, `payment-application`, the `adapters` group
+(`payment-adapter-persistence`, `payment-adapter-messaging`), `payment-bootstrap` and `payment-bom`
+(versions in `payment-service/gradle.properties`).
+The `infrastructure` build holds the modules shared by the services: `kafka` (config data, consumer, producer, Avro model),
+`outbox` and `saga`.
 The shared build logic was extracted to convention plugins located in the `build-logic` included build (shared with `infrastructure`).
 
 This project uses a version catalog (see `gradle/libs.versions.toml`) to declare and version dependencies
