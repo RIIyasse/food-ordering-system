@@ -6,7 +6,11 @@ import java.util.UUID
 import kotlin.time.Clock
 import kotlin.time.Instant
 
-class OrderCancelledEvent(
+/**
+ * The restaurant rejected a paid order, which is now CANCELLING.
+ * Sent to payment-service to ask for a refund. The order is CANCELLED once the refund comes back.
+ */
+class OrderCancellingEvent(
     override val aggregateId: OrderId,
     val order: Order,
     override val eventId: UUID = UUID.randomUUID(),

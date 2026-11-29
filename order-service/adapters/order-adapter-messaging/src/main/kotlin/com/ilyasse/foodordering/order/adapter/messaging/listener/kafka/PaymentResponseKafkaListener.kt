@@ -18,7 +18,10 @@ class PaymentResponseKafkaListener(
     private val orderMessagingDataMapper: OrderMessagingDataMapper
 ) : KafkaConsumer<PaymentResponseAvroModel> {
 
-    @KafkaListener(id ="kafka-consumer-config.payment-consumer-group-id", topics = ["order-service.payment-response-topic-name"])
+    @KafkaListener(
+        id = "\${kafka-consumer-config.payment-consumer-group-id}",
+        topics = ["\${order-service.payment-response-topic-name}"],
+    )
     override fun receive(
         @Payload messages: List<PaymentResponseAvroModel>,
         @Header(KafkaHeaders.RECEIVED_KEY) keys: List<String>,
@@ -34,14 +37,22 @@ class PaymentResponseKafkaListener(
             )
 
         messages.forEach { message ->
-            if (PaymentStatus.COMPLETED == message.paymentStatus) {
-                logger.info("Proccessing succesful payment for order id : {}", message.orderId)
-                paymentResponseMessageListener.paymentCompleted(orderMessagingDataMapper.paymentResponseAvroModelToPaymentResponse(message))
-                return
-            }
-            if (PaymentStatus.CANCELLED == message.paymentStatus) {
-                logger.info("Proccessing failed payment for order id : {}", message.orderId)
-                paymentResponseMessageListener.paymentCancelled(orderMessagingDataMapper.paymentResponseAvroModelToPaymentResponse(message))
+            val paymentResponse = orderMessagingDataMapper.paymentResponseAvroModelToPaymentResponse(message)
+            when (message.paymentStatus) {
+                PaymentStatus.COMPLETED -> {
+                    logger.info("Processing successful payment for order id: {}", message.orderId)
+                    paymentResponseMessageListener.paymentCompleted(paymentResponse)
+                }
+                PaymentStatus.FAILED -> {
+                    logger.info("Processing failed payment for order id: {}", message.orderId)
+                    paymentResponseMessageListener.paymentFailed(paymentResponse)
+                }
+                // payment-service answers CANCELLED once it has given the price of a rejected order back.
+                PaymentStatus.CANCELLED -> {
+                    logger.info("Processing refunded payment for order id: {}", message.orderId)
+                    paymentResponseMessageListener.paymentRefunded(paymentResponse)
+                }
+                null -> logger.error("Payment response without status for order id: {}", message.orderId)
             }
         }
     }

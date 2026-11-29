@@ -12,7 +12,7 @@ import com.ilyasse.foodordering.kafka.order.avro.model.RestaurantOrderStatus
 import com.ilyasse.foodordering.order.application.messaging.paymentresponse.dto.PaymentResponse
 import com.ilyasse.foodordering.order.application.messaging.restaurantresponse.dto.RestaurantApprovalResponse
 import com.ilyasse.foodordering.order.domain.entity.Order
-import com.ilyasse.foodordering.order.domain.event.OrderCancelledEvent
+import com.ilyasse.foodordering.order.domain.event.OrderCancellingEvent
 import com.ilyasse.foodordering.order.domain.event.OrderCreatedEvent
 import com.ilyasse.foodordering.order.domain.event.OrderPaidEvent
 import org.springframework.stereotype.Component
@@ -27,8 +27,8 @@ class OrderMessagingDataMapper {
     fun orderCreatedEventToPaymentRequestAvroModel(orderCreatedEvent: OrderCreatedEvent): PaymentRequestAvroModel =
         paymentRequest(orderCreatedEvent.order, orderCreatedEvent.occuredAt, PaymentOrderStatus.PENDING)
 
-    fun orderCancelledEventToPaymentRequestAvroModel(orderCancelledEvent: OrderCancelledEvent): PaymentRequestAvroModel =
-        paymentRequest(orderCancelledEvent.order, orderCancelledEvent.occuredAt, PaymentOrderStatus.CANCELLED)
+    fun orderCancellingEventToPaymentRequestAvroModel(orderCancellingEvent: OrderCancellingEvent): PaymentRequestAvroModel =
+        paymentRequest(orderCancellingEvent.order, orderCancellingEvent.occuredAt, PaymentOrderStatus.CANCELLED)
 
     private fun paymentRequest(order: Order, occurredAt: Instant, status: PaymentOrderStatus): PaymentRequestAvroModel =
         PaymentRequestAvroModel.newBuilder()
@@ -53,6 +53,7 @@ class OrderMessagingDataMapper {
 
         return RestaurantApprovalRequestAvroModel.newBuilder()
             .setId(UUID.randomUUID())
+            .setSagaId(orderPaidEvent.order.id.value) // same saga id as the payment request: the order id
             .setOrderId(orderPaidEvent.aggregateId.value)
             .setRestaurantId(orderPaidEvent.order.restaurantId.value)
             .setProducts(products)

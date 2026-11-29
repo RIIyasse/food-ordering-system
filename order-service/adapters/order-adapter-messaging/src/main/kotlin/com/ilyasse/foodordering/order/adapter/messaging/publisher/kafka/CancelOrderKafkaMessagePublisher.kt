@@ -3,8 +3,8 @@ package com.ilyasse.foodordering.order.adapter.messaging.publisher.kafka
 import com.ilyasse.foodordering.kafka.order.avro.model.PaymentRequestAvroModel
 import com.ilyasse.foodordering.kafka.producer.service.KafkaProducer
 import com.ilyasse.foodordering.order.adapter.messaging.config.OrderMessagingConfigData
-import com.ilyasse.foodordering.order.application.port.output.messaging.OrderCancelledPaymentRequestMessagePublisher
-import com.ilyasse.foodordering.order.domain.event.OrderCancelledEvent
+import com.ilyasse.foodordering.order.application.port.output.messaging.OrderCancellingPaymentRequestMessagePublisher
+import com.ilyasse.foodordering.order.domain.event.OrderCancellingEvent
 import com.ilyasse.foodordering.order.adapter.messaging.mapper.OrderMessagingDataMapper
 import com.ilyasse.foodordering.kafka.producer.whenComplete
 import org.slf4j.LoggerFactory
@@ -17,15 +17,15 @@ class CancelOrderKafkaMessagePublisher(
     private val orderMessagingConfigData: OrderMessagingConfigData,
     private val kafkaProducer: KafkaProducer<String, PaymentRequestAvroModel>
 
-) : OrderCancelledPaymentRequestMessagePublisher {
+) : OrderCancellingPaymentRequestMessagePublisher {
 
-    private val logger = LoggerFactory.getLogger(OrderCancelledPaymentRequestMessagePublisher::class.java)
+    private val logger = LoggerFactory.getLogger(javaClass)
 
-    override fun publish(event: com.ilyasse.foodordering.order.domain.event.OrderCancelledEvent) {
+    override fun publish(event: OrderCancellingEvent) {
         val orderId = event.order.id.value.toString()
-        logger.info("Received order cancelled event for id=${orderId}")
+        logger.info("Received OrderCancellingEvent for order id: {}, asking for a refund", orderId)
 
-        val paymentRequestAvroModel = orderMessagingDataMapper.orderCancelledEventToPaymentRequestAvroModel(event)
+        val paymentRequestAvroModel = orderMessagingDataMapper.orderCancellingEventToPaymentRequestAvroModel(event)
 
         kafkaProducer.send(orderMessagingConfigData.paymentRequestTopicName, orderId, paymentRequestAvroModel)
             .whenComplete (

@@ -2,7 +2,7 @@ package com.ilyasse.foodordering.order.domain
 
 import com.ilyasse.foodordering.order.domain.entity.Order
 import com.ilyasse.foodordering.order.domain.entity.Restaurant
-import com.ilyasse.foodordering.order.domain.event.OrderCancelledEvent
+import com.ilyasse.foodordering.order.domain.event.OrderCancellingEvent
 import com.ilyasse.foodordering.order.domain.event.OrderCreatedEvent
 import com.ilyasse.foodordering.order.domain.event.OrderPaidEvent
 import com.ilyasse.foodordering.order.domain.exception.OrderDomainException
@@ -61,13 +61,13 @@ class OrderDomainServiceImpl : OrderDomainService {
         log.info("Order with id: {} is approved", order.id.value);
     }
 
-    override fun cancelOrderPayment(
+    override fun initCancel(
         order: Order,
         failuresMessages: MutableList<String>
-    ): OrderCancelledEvent {
+    ): OrderCancellingEvent {
         order.initCancel(failuresMessages)
-        log.info("Order payment is cancelling for order id: {}", order.id.value)
-        return OrderCancelledEvent(order.id, order)
+        log.info("Order with id: {} is cancelling, waiting for its refund", order.id.value)
+        return OrderCancellingEvent(order.id, order)
     }
 
     override fun cancelOrder(

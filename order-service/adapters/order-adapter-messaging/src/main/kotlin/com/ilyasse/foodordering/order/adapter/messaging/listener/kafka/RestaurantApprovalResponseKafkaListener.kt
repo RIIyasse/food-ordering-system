@@ -21,8 +21,8 @@ class RestaurantApprovalResponseKafkaListener(
     private val logger = LoggerFactory.getLogger(RestaurantApprovalResponseKafkaListener::class.java)
 
     @KafkaListener(
-        id = "kafka-consumer-config.restaurant-approval-consumer-group-id",
-        topics = ["order-service.restaurant-approval-response-topic-name"]
+        id = "\${kafka-consumer-config.restaurant-approval-consumer-group-id}",
+        topics = ["\${order-service.restaurant-approval-response-topic-name}"],
     )
     override fun receive(
         @Payload messages: List<RestaurantApprovalResponseAvroModel>,
@@ -32,7 +32,7 @@ class RestaurantApprovalResponseKafkaListener(
 
     ) {
         logger.info(
-            "{} number of payment responses received with keys:{}, partitions:{} and offsets: {}",
+            "{} number of restaurant approval responses received with keys:{}, partitions:{} and offsets: {}",
             messages.size,
             keys.toString(),
             partitions.toString(),
@@ -40,23 +40,17 @@ class RestaurantApprovalResponseKafkaListener(
         )
 
         messages.forEach { message ->
-            if (OrderApprovalStatus.APPROVED == message.orderApprovalStatus) {
-                logger.info("Restaurant approved for the order id : {}", message.orderId)
-                restaurantResponseMessageListener.orderApproved(
-                    orderMessagingDataMapper.restaurantResponseAvroModelToRestaurantResponse(
-                        message
-                    )
-                )
-                return
-            }
-            if (OrderApprovalStatus.REJECTED == message.orderApprovalStatus) {
-                logger.info("Restaurant rejected for the order id : {}", message.orderId)
-                restaurantResponseMessageListener.orderRejected(
-                    orderMessagingDataMapper.restaurantResponseAvroModelToRestaurantResponse(
-                        message
-                    )
-                )
-
+            val restaurantApprovalResponse = orderMessagingDataMapper.restaurantResponseAvroModelToRestaurantResponse(message)
+            when (message.orderApprovalStatus) {
+                OrderApprovalStatus.APPROVED -> {
+                    logger.info("Restaurant approved for the order id: {}", message.orderId)
+                    restaurantResponseMessageListener.orderApproved(restaurantApprovalResponse)
+                }
+                OrderApprovalStatus.REJECTED -> {
+                    logger.info("Restaurant rejected for the order id: {}", message.orderId)
+                    restaurantResponseMessageListener.orderRejected(restaurantApprovalResponse)
+                }
+                null -> logger.error("Restaurant approval response without status for order id: {}", message.orderId)
             }
         }
     }

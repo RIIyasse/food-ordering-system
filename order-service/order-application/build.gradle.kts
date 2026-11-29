@@ -9,6 +9,7 @@ val mockitoAgent = configurations.create("mockitoAgent")
 dependencies {
     implementation(projects.orderService.orderDomain)
     implementation(projects.common.commonDomain)
+    implementation("com.ilyasse.foodordering:saga")   // SagaStep, ORDER_SAGA_NAME
     implementation(libs.springBootStarterValidation) // Jakarta Bean Validation (@Valid, @NotNull, ...) with Hibernate Validator
     implementation(libs.springTx)                    // @Transactional
     testImplementation(kotlin("test"))

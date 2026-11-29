@@ -6,7 +6,11 @@ import java.util.UUID
 import kotlin.time.Clock
 import kotlin.time.Instant
 
-class PaymentCancelledEvent(
+/**
+ * The price of a cancelled order was given back to the customer as credit.
+ * Sent to order-service with the PaymentStatus CANCELLED.
+ */
+class PaymentRefundedEvent(
     override val aggregateId: PaymentId,
     override val payment: Payment,
     override val eventId: UUID = UUID.randomUUID(),

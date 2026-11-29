@@ -7,7 +7,7 @@ import com.ilyasse.foodordering.common.domain.valueobject.PaymentStatus
 import com.ilyasse.foodordering.payment.domain.entity.CreditEntry
 import com.ilyasse.foodordering.payment.domain.entity.CreditHistory
 import com.ilyasse.foodordering.payment.domain.entity.Payment
-import com.ilyasse.foodordering.payment.domain.event.PaymentCancelledEvent
+import com.ilyasse.foodordering.payment.domain.event.PaymentRefundedEvent
 import com.ilyasse.foodordering.payment.domain.event.PaymentCompletedEvent
 import com.ilyasse.foodordering.payment.domain.event.PaymentFailedEvent
 import com.ilyasse.foodordering.payment.domain.valueobject.CreditEntryId
@@ -92,7 +92,7 @@ class PaymentDomainServiceImplTest {
 
         val event = paymentDomainService.validateAndCancelPayment(payment, creditEntry, creditHistories, failureMessages)
 
-        assertThat(event).isInstanceOf(PaymentCancelledEvent::class.java)
+        assertThat(event).isInstanceOf(PaymentRefundedEvent::class.java)
         assertThat(payment.paymentStatus).isEqualTo(PaymentStatus.CANCELLED)
         assertThat(creditEntry.totalCreditAmount).isEqualTo(Money("600.00"))
         assertThat(creditHistories.last().transactionType).isEqualTo(CREDIT)

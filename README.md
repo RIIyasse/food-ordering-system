@@ -76,6 +76,8 @@ The `payment-service` module has the same layout: `payment-domain`, `payment-app
 `restaurant-bootstrap` and `restaurant-bom` (versions in `restaurant-service/gradle.properties`).
 The `infrastructure` build holds the modules shared by the services: `kafka` (config data, consumer, producer, Avro model),
 `outbox` and `saga`.
+The services work together through the order saga: see [docs/saga.md](docs/saga.md) for the events they
+exchange and what happens when a payment fails or a restaurant rejects an order.
 The shared build logic was extracted to convention plugins located in the `build-logic` included build (shared with `infrastructure`).
 
 This project uses a version catalog (see `gradle/libs.versions.toml`) to declare and version dependencies

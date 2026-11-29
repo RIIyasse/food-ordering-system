@@ -7,7 +7,7 @@ import kotlin.time.Instant
 /**
  * Event emitted by any domain fact
  */
-interface DomainEvent<out ID : Identifier<*>> {
+interface DomainEvent<out ID : Identifier<*>> : Event {
     val aggregateId: ID
     val eventId: UUID
     val occuredAt: Instant

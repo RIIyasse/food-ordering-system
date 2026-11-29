@@ -34,7 +34,9 @@ class OrderDataAccessMapper {
                 ?.joinToString(FAILURE_MESSAGE_DELIMITER),
         )
         // Both sides of the bidirectional associations: the children's `order` fills their ORDER_ID column.
-        orderEntity.address = order.streetAddress?.let(::streetAddressToOrderAddressEntity)?.also { it.order = orderEntity }
+        orderEntity.address = order.streetAddress
+            ?.let { streetAddressToOrderAddressEntity(it, order.id.value) }
+            ?.also { it.order = orderEntity }
         orderEntity.items = order.orderItems
             .map { orderItemToOrderItemEntity(it).also { item -> item.order = orderEntity } }
             .toMutableList()
@@ -74,9 +76,11 @@ class OrderDataAccessMapper {
         subTotal = Money(orderItemEntity.subTotal),
     )
 
-    // StreetAddress is a value object without an id, so the address row gets a new one.
-    private fun streetAddressToOrderAddressEntity(streetAddress: StreetAddress) = OrderAddressEntity(
-        id = UUID.randomUUID(),
+    // StreetAddress is a value object without an id. An order has a single address, so the address row reuses the
+    // order's id: saving the same order again then updates the row instead of inserting a second one (which would
+    // break the UNIQUE order_id constraint).
+    private fun streetAddressToOrderAddressEntity(streetAddress: StreetAddress, orderId: UUID) = OrderAddressEntity(
+        id = orderId,
         street = streetAddress.street,
         postalCode = streetAddress.postalCode,
         city = streetAddress.city,
