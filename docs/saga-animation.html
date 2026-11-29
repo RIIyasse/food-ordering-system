@@ -1,0 +1,1047 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Order Saga Animation</title>
+<meta name="description" content="Animated view of the events exchanged through Kafka between order-service, payment-service and restaurant-service, scenario by scenario.">
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --surface: #ffffff;
+    --surface-2: #f0f2f5;
+    --ink: #1b1f24;
+    --muted: #5d6673;
+    --line: #d3d8df;
+    --line-strong: #9aa3ae;
+
+    --order: #2f6fd6;
+    --payment: #138a6b;
+    --restaurant: #c27a12;
+    --kafka: #6b54c8;
+    --customer: #5d6673;
+
+    --tone-req: #2f6fd6;
+    --tone-ok: #138a6b;
+    --tone-fail: #cc3b3b;
+    --tone-comp: #d0700f;
+    --tone-warn: #b8860b;
+
+    --shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 4px 16px rgba(15, 23, 42, .06);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f1216;
+      --surface: #171b21;
+      --surface-2: #1f242c;
+      --ink: #e7eaee;
+      --muted: #9aa4b1;
+      --line: #2d343e;
+      --line-strong: #56606d;
+      --order: #6b9cf0;
+      --payment: #3cc39c;
+      --restaurant: #e6a23c;
+      --kafka: #a08cf0;
+      --customer: #9aa4b1;
+      --tone-req: #6b9cf0;
+      --tone-ok: #3cc39c;
+      --tone-fail: #f06a6a;
+      --tone-comp: #f0943c;
+      --tone-warn: #e0b84a;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 4px 16px rgba(0, 0, 0, .25);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f1216;
+    --surface: #171b21;
+    --surface-2: #1f242c;
+    --ink: #e7eaee;
+    --muted: #9aa4b1;
+    --line: #2d343e;
+    --line-strong: #56606d;
+    --order: #6b9cf0;
+    --payment: #3cc39c;
+    --restaurant: #e6a23c;
+    --kafka: #a08cf0;
+    --customer: #9aa4b1;
+    --tone-req: #6b9cf0;
+    --tone-ok: #3cc39c;
+    --tone-fail: #f06a6a;
+    --tone-comp: #f0943c;
+    --tone-warn: #e0b84a;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 4px 16px rgba(0, 0, 0, .25);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font: 14px/1.5 var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1400px; margin: 0 auto; padding: 20px 16px 40px; }
+
+  header.top { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; margin-bottom: 16px; }
+  header.top h1 { font-size: 22px; line-height: 1.2; margin: 0 0 4px; letter-spacing: -.01em; }
+  header.top p { margin: 0; color: var(--muted); max-width: 70ch; }
+  header.top a { color: var(--order); }
+
+  .scenarios { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .scenario {
+    appearance: none; border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+    border-radius: 10px; padding: 8px 12px; cursor: pointer; text-align: left; font: inherit;
+    display: flex; flex-direction: column; gap: 1px; min-width: 0; box-shadow: var(--shadow);
+  }
+  .scenario:hover { border-color: var(--line-strong); }
+  .scenario:focus-visible, .btn:focus-visible, .steps li button:focus-visible { outline: 2px solid var(--order); outline-offset: 2px; }
+  .scenario[aria-pressed="true"] { border-color: var(--order); box-shadow: 0 0 0 1px var(--order) inset, var(--shadow); }
+  .scenario .name { font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .scenario .sub { color: var(--muted); font-size: 12px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; }
+
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
+  @media (max-width: 1080px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); }
+  .stage { padding: 8px; }
+  .stage svg { display: block; width: 100%; height: auto; }
+  @media (max-width: 760px) { .stage { overflow-x: auto; } .stage svg { min-width: 720px; } }
+
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); }
+  .btn {
+    appearance: none; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink);
+    border-radius: 8px; height: 34px; min-width: 38px; padding: 0 12px; font: inherit; font-weight: 600;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .btn:hover { border-color: var(--line-strong); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.primary { background: var(--order); border-color: var(--order); color: #fff; min-width: 92px; }
+  .btn svg { width: 14px; height: 14px; fill: currentColor; }
+  .controls .spacer { flex: 1; }
+  .controls label { color: var(--muted); font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
+  .controls select { height: 34px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); font: inherit; padding: 0 6px; }
+  .progress { flex-basis: 100%; height: 4px; background: var(--surface-2); border-radius: 2px; overflow: hidden; }
+  .progress > div { height: 100%; width: 0; background: var(--order); transition: width .25s ease; }
+
+  aside { display: flex; flex-direction: column; gap: 16px; }
+  .now { padding: 16px; }
+  .now .meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+  .now h2 { font-size: 17px; line-height: 1.3; margin: 8px 0 6px; }
+  .now p { margin: 0 0 10px; }
+  .tag { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 600; text-transform: none; letter-spacing: 0; border: 1px solid currentColor; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 12.5px; margin: 0 0 10px; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; font-family: var(--mono); overflow-wrap: anywhere; }
+  pre.payload {
+    margin: 0; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;
+    font: 12px/1.5 var(--mono); overflow: auto; max-height: 260px; white-space: pre;
+  }
+  .outcome { margin-top: 12px; border-radius: 10px; padding: 10px 12px; font-weight: 600; display: none; border: 1px solid; }
+  .outcome.show { display: block; }
+
+  .steps-card { padding: 12px 8px 8px; }
+  .steps-card h3 { font-size: 13px; margin: 0 8px 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  ol.steps { list-style: none; margin: 0; padding: 0; max-height: 460px; overflow-y: auto; position: relative; }
+  .steps li button {
+    appearance: none; border: 0; background: transparent; color: var(--ink); font: inherit; width: 100%;
+    display: grid; grid-template-columns: 22px 16px 1fr; gap: 8px; align-items: start; text-align: left;
+    padding: 6px 8px; border-radius: 8px; cursor: pointer; opacity: .55;
+  }
+  .steps li button:hover { background: var(--surface-2); }
+  .steps li.done button { opacity: .9; }
+  .steps li.current button { opacity: 1; background: var(--surface-2); font-weight: 600; }
+  .steps .num { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; padding-top: 1px; }
+  .steps .kind { width: 10px; height: 10px; margin-top: 5px; border-radius: 3px; }
+  .steps .kind.local { border-radius: 50%; }
+  .steps .kind.http { transform: rotate(45deg); border-radius: 1px; }
+  .steps small { display: block; color: var(--muted); font-weight: 400; font-family: var(--mono); font-size: 11.5px; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--muted); font-size: 12.5px; padding: 10px 4px 0; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+
+  /* ---------- SVG ---------- */
+  svg text { font-family: var(--sans); fill: var(--ink); }
+  .svc { fill: var(--surface); stroke-width: 1.5; }
+  .svc-title { font-weight: 700; font-size: 15px; }
+  .svc-sub { font-size: 11px; fill: var(--muted); }
+  .lbl { font-size: 11px; fill: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+  .val { font-family: var(--mono); font-size: 12.5px; }
+  .mono { font-family: var(--mono); }
+  .kafka-box { fill: none; stroke: var(--kafka); stroke-dasharray: 6 5; stroke-width: 1.5; }
+  .topic { fill: var(--surface); stroke: var(--kafka); stroke-width: 1.3; }
+  .topic.hot { fill: color-mix(in srgb, var(--kafka) 14%, var(--surface)); }
+  .topic-name { font-family: var(--mono); font-size: 11px; font-weight: 600; fill: var(--kafka); }
+  .offset { font-family: var(--mono); font-size: 10.5px; fill: var(--muted); }
+  .route { fill: none; stroke: var(--line-strong); stroke-width: 1.4; stroke-dasharray: 3 4; opacity: .7; }
+  .route.active { stroke: var(--rc, var(--order)); stroke-dasharray: none; stroke-width: 2.2; opacity: 1; }
+  .arrowhead { fill: var(--line-strong); }
+  .chip-bg { stroke-width: 1.3; }
+  .pulse { animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 0%, 100% { stroke-width: 1.5; } 50% { stroke-width: 4; } }
+  .flash { animation: flash 1.1s ease-out 1; }
+  @keyframes flash { 0% { opacity: .1; } 30% { opacity: 1; } 55% { opacity: .5; } 100% { opacity: 1; } }
+  .token-label { font-family: var(--mono); font-size: 11.5px; font-weight: 700; fill: #fff; }
+  .outbox { fill: var(--surface-2); stroke-width: 1.2; stroke-dasharray: 4 3; }
+  .outbox.full { stroke-dasharray: none; }
+  .hist-chip text { font-family: var(--mono); font-size: 11.5px; font-weight: 600; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pulse, .flash { animation: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Order saga, animated</h1>
+      <p>Pick a scenario and watch each event travel from one service to another through Kafka.
+        The written version, with sequence diagrams, is in <a href="saga.md">saga.md</a>.</p>
+    </div>
+  </header>
+
+  <div class="scenarios" id="scenarios" role="group" aria-label="Scenario"></div>
+
+  <div class="layout">
+    <section class="card">
+      <div class="stage">
+        <svg id="diagram" viewBox="0 0 1000 560" role="img" aria-labelledby="diagram-title">
+          <title id="diagram-title">order-service, payment-service and restaurant-service exchanging events through four Kafka topics</title>
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path class="arrowhead" d="M0,0 L10,5 L0,10 z"/>
+            </marker>
+            <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+              <feGaussianBlur stdDeviation="3" result="b"/>
+              <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+            </filter>
+          </defs>
+
+          <!-- routes (drawn first, under everything) -->
+          <g id="routes"></g>
+
+          <!-- Customer -->
+          <g>
+            <rect id="box-customer" class="svc" x="15" y="235" width="105" height="90" rx="12" style="stroke: var(--customer)"/>
+            <text class="svc-title" x="67.5" y="270" text-anchor="middle">Customer</text>
+            <text class="svc-sub" x="67.5" y="288" text-anchor="middle">REST client</text>
+            <text id="customer-result" class="val" x="67.5" y="310" text-anchor="middle" style="font-size:11px"></text>
+          </g>
+
+          <!-- order-service -->
+          <g>
+            <rect id="box-order" class="svc" x="160" y="40" width="240" height="480" rx="14" style="stroke: var(--order)"/>
+            <text class="svc-title" x="180" y="68" style="fill: var(--order)">order-service</text>
+            <text class="svc-sub" x="180" y="84">drives the saga · no outbox yet</text>
+
+            <text class="lbl" x="180" y="124">Order status</text>
+            <rect id="order-chip" class="chip-bg" x="180" y="132" width="200" height="44" rx="10"/>
+            <text id="order-status" class="val" x="280" y="160" text-anchor="middle" style="font-size:16px;font-weight:700"></text>
+
+            <text class="lbl" x="180" y="222">Status history</text>
+            <g id="order-history"></g>
+
+            <text class="lbl" x="180" y="398">Last saga step</text>
+            <rect x="180" y="406" width="200" height="56" rx="10" style="fill: var(--surface-2); stroke: var(--line)"/>
+            <text id="order-saga" class="mono" x="190" y="430" style="font-size:11px;font-weight:600"></text>
+            <text id="order-saga-2" class="mono" x="190" y="448" style="font-size:10.5px;fill:var(--muted)"></text>
+            <text id="order-note" class="svc-sub" x="180" y="490"></text>
+          </g>
+
+          <!-- Kafka -->
+          <g>
+            <rect class="kafka-box" x="428" y="20" width="224" height="520" rx="16"/>
+            <text class="svc-title" x="540" y="46" text-anchor="middle" style="fill: var(--kafka)">Kafka</text>
+            <g id="topics"></g>
+            <text class="svc-sub" x="540" y="262" text-anchor="middle">Avro messages, one topic</text>
+            <text class="svc-sub" x="540" y="277" text-anchor="middle">per direction and service</text>
+          </g>
+
+          <!-- payment-service -->
+          <g>
+            <rect id="box-payment" class="svc" x="680" y="40" width="305" height="220" rx="14" style="stroke: var(--payment)"/>
+            <text class="svc-title" x="980" y="62" text-anchor="end" style="fill: var(--payment)">payment-service</text>
+            <text class="lbl" x="712" y="122">Payment</text>
+            <text id="pay-status" class="val" x="800" y="122"></text>
+            <text class="lbl" x="712" y="144">Credit</text>
+            <text id="pay-credit" class="val" x="800" y="144"></text>
+            <text class="lbl" x="712" y="166">History</text>
+            <text id="pay-history" class="val" x="800" y="166"></text>
+            <rect id="pay-outbox" class="outbox" x="700" y="180" width="86" height="30" rx="6" style="stroke: var(--payment)"/>
+            <text class="lbl" x="743" y="199" text-anchor="middle" style="font-size:10px">outbox</text>
+            <text id="pay-outbox-txt" class="val" x="800" y="199" style="font-size:11px"></text>
+            <text class="svc-sub" x="700" y="240">a scheduler publishes the outbox rows</text>
+          </g>
+
+          <!-- restaurant-service -->
+          <g>
+            <rect id="box-restaurant" class="svc" x="680" y="300" width="305" height="220" rx="14" style="stroke: var(--restaurant)"/>
+            <text class="svc-title" x="980" y="322" text-anchor="end" style="fill: var(--restaurant)">restaurant-service</text>
+            <text class="lbl" x="712" y="382">Approval</text>
+            <text id="rest-status" class="val" x="800" y="382"></text>
+            <text class="lbl" x="712" y="404">Products</text>
+            <text id="rest-products" class="val" x="800" y="404"></text>
+            <text class="lbl" x="712" y="426">Total</text>
+            <text id="rest-total" class="val" x="800" y="426"></text>
+            <rect id="rest-outbox" class="outbox" x="700" y="440" width="86" height="30" rx="6" style="stroke: var(--restaurant)"/>
+            <text class="lbl" x="743" y="459" text-anchor="middle" style="font-size:10px">outbox</text>
+            <text id="rest-outbox-txt" class="val" x="800" y="459" style="font-size:11px"></text>
+            <text class="svc-sub" x="700" y="500">a scheduler publishes the outbox rows</text>
+          </g>
+
+          <!-- moving message -->
+          <g id="token" style="display:none" filter="url(#glow)">
+            <rect id="token-bg" x="0" y="-12" height="24" rx="12"/>
+            <text id="token-label" class="token-label" x="0" y="4" text-anchor="middle"></text>
+          </g>
+        </svg>
+      </div>
+      <div class="controls">
+        <button class="btn" id="btn-reset" title="Restart (Home)" aria-label="Restart">
+          <svg viewBox="0 0 16 16"><path d="M3 2h2v12H3zM6 8l8-6v12z"/></svg>
+        </button>
+        <button class="btn" id="btn-prev" title="Previous step (←)" aria-label="Previous step">
+          <svg viewBox="0 0 16 16"><path d="M10 2 4 8l6 6z"/></svg>
+        </button>
+        <button class="btn primary" id="btn-play" title="Play / pause (Space)">
+          <svg viewBox="0 0 16 16" id="play-icon"><path d="M4 2l10 6-10 6z"/></svg><span id="play-text">Play</span>
+        </button>
+        <button class="btn" id="btn-next" title="Next step (→)" aria-label="Next step">
+          <svg viewBox="0 0 16 16"><path d="M6 2l6 6-6 6z"/></svg>
+        </button>
+        <span class="spacer"></span>
+        <label>Speed
+          <select id="speed">
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option>
+            <option value="1.5">1.5×</option>
+            <option value="2">2×</option>
+          </select>
+        </label>
+        <div class="progress" aria-hidden="true"><div id="progress-bar"></div></div>
+      </div>
+    </section>
+
+    <aside>
+      <section class="card now" aria-live="polite">
+        <div class="meta"><span id="now-count"></span><span id="now-tag" class="tag"></span></div>
+        <h2 id="now-title"></h2>
+        <p id="now-desc"></p>
+        <dl class="kv" id="now-kv"></dl>
+        <pre class="payload" id="now-payload" hidden></pre>
+        <div class="outcome" id="outcome"></div>
+      </section>
+      <section class="card steps-card">
+        <h3>Steps</h3>
+        <ol class="steps" id="steps"></ol>
+      </section>
+    </aside>
+  </div>
+
+  <div class="legend">
+    <span><i class="dot" style="background:var(--tone-req)"></i>request</span>
+    <span><i class="dot" style="background:var(--tone-ok)"></i>success answer</span>
+    <span><i class="dot" style="background:var(--tone-fail)"></i>failure answer</span>
+    <span><i class="dot" style="background:var(--tone-comp)"></i>compensation</span>
+    <span>■ Kafka message &nbsp; ● work inside a service &nbsp; ◆ HTTP</span>
+    <span>Keys: Space play/pause · ← → step · Home restart</span>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  // ---------------------------------------------------------------- geometry
+  const TOPIC_X = 440, TOPIC_W = 200, TOPIC_CX = 540, TOPIC_R = TOPIC_X + TOPIC_W;
+  const TOPICS = {
+    "payment-request":              { y: 95,  dir: "right" },
+    "payment-response":             { y: 195, dir: "left"  },
+    "restaurant-approval-request":  { y: 355, dir: "right" },
+    "restaurant-approval-response": { y: 455, dir: "left"  },
+  };
+  // Each route: first leg goes from the producer to the middle of the topic, second leg to the consumer.
+  const ROUTES = {
+    payReq:  { topic: "payment-request",              leg1: [[400, 95],  [TOPIC_X, 95],  [TOPIC_CX, 95]],  leg2: [[TOPIC_CX, 95],  [TOPIC_R, 95],  [712, 95]] },
+    payRes:  { topic: "payment-response",             leg1: [[743, 195], [680, 195], [TOPIC_R, 195], [TOPIC_CX, 195]], leg2: [[TOPIC_CX, 195], [TOPIC_X, 195], [380, 195]] },
+    raReq:   { topic: "restaurant-approval-request",  leg1: [[400, 355], [TOPIC_X, 355], [TOPIC_CX, 355]], leg2: [[TOPIC_CX, 355], [TOPIC_R, 355], [712, 355]] },
+    raRes:   { topic: "restaurant-approval-response", leg1: [[743, 455], [680, 455], [TOPIC_R, 455], [TOPIC_CX, 455]], leg2: [[TOPIC_CX, 455], [TOPIC_X, 455], [380, 455]] },
+    http:    { leg1: [[95, 280], [180, 280]] },
+    httpBack:{ leg1: [[180, 280], [95, 280]] },
+  };
+  // Faint connectors drawn permanently: [points, routeKey]
+  const CONNECTORS = [
+    [[[400, 95], [TOPIC_X, 95]], "payReq"], [[[TOPIC_R, 95], [680, 95]], "payReq"],
+    [[[680, 195], [TOPIC_R, 195]], "payRes"],   [[[TOPIC_X, 195], [400, 195]], "payRes"],
+    [[[400, 355], [TOPIC_X, 355]], "raReq"], [[[TOPIC_R, 355], [680, 355]], "raReq"],
+    [[[680, 455], [TOPIC_R, 455]], "raRes"],     [[[TOPIC_X, 455], [400, 455]], "raRes"],
+    [[[120, 272], [160, 272]], "http"],      [[[160, 288], [120, 288]], "httpBack"],
+  ];
+
+  const TONE = { req: "--tone-req", ok: "--tone-ok", fail: "--tone-fail", comp: "--tone-comp", warn: "--tone-warn" };
+  const ACTOR = {
+    customer:   { name: "Customer",           color: "--customer",   box: "box-customer" },
+    order:      { name: "order-service",      color: "--order",      box: "box-order" },
+    payment:    { name: "payment-service",    color: "--payment",    box: "box-payment" },
+    restaurant: { name: "restaurant-service", color: "--restaurant", box: "box-restaurant" },
+  };
+  const STATUS_TONE = {
+    PENDING: "req", PAID: "req", APPROVED: "ok", CANCELLING: "comp", CANCELLED: "fail",
+    "NOT SAVED": "fail", COMPLETED: "ok", FAILED: "fail", REJECTED: "fail",
+  };
+
+  // ---------------------------------------------------------------- sample data
+  const ID = {
+    order: "7c1e9a52-…-4b1f", saga: "a3f0c6d1-…-91e2", customer: "d215b5f8-…-0b4a",
+    restaurant: "1f6c0e2a-…-8d1b", product: "9b2d47e0-…-3d2b", payment: "5e8b11c7-…-6f0d",
+  };
+  const PRICE = "50.00";
+  const ts = "2026-11-29T10:15:00Z";
+
+  const avro = {
+    paymentRequest: (status) => ({
+      topic: "payment-request", key: ID.order, model: "PaymentRequestAvroModel",
+      value: { id: "…", sagaId: ID.saga, customerId: ID.customer, orderId: ID.order, price: PRICE, createdAt: ts, paymentOrderStatus: status },
+    }),
+    paymentResponse: (status, failureMessages = []) => ({
+      topic: "payment-response", key: ID.order, model: "PaymentResponseAvroModel",
+      value: { id: "…", sagaId: ID.saga, paymentId: ID.payment, customerId: ID.customer, orderId: ID.order, price: PRICE, createdAt: ts, paymentStatus: status, failureMessages },
+    }),
+    approvalRequest: () => ({
+      topic: "restaurant-approval-request", key: ID.order, model: "RestaurantApprovalRequestAvroModel",
+      value: { id: "…", sagaId: ID.saga, restaurantId: ID.restaurant, orderId: ID.order, restaurantOrderStatus: "PAID",
+               products: [{ id: ID.product, quantity: 1 }], price: PRICE, createdAt: ts },
+    }),
+    approvalResponse: (status, failureMessages = []) => ({
+      topic: "restaurant-approval-response", key: ID.order, model: "RestaurantApprovalResponseAvroModel",
+      value: { id: "…", sagaId: ID.saga, restaurantId: ID.restaurant, orderId: ID.order, createdAt: ts, orderApprovalStatus: status, failureMessages },
+    }),
+  };
+
+  // ---------------------------------------------------------------- step builders
+  const S = {
+    post: () => ({
+      kind: "http", route: "http", actor: "customer", label: "POST /orders", tone: "req",
+      title: "The customer places an order",
+      desc: "The request reaches order-service's REST adapter, which hands it to the create-order use case.",
+      payload: { method: "POST", path: "/orders", body: { customerId: ID.customer, restaurantId: ID.restaurant, price: PRICE, items: [{ productId: ID.product, quantity: 1, price: PRICE, subTotal: PRICE }] } },
+    }),
+    orderCreated: () => ({
+      kind: "local", actor: "order", tone: "req",
+      title: "order-service validates and saves the order",
+      desc: "OrderDomainService checks that the restaurant is active and that the prices match the restaurant's products, then the order is saved as PENDING.",
+      set: { order: "PENDING", saga: ["OrderDomainService", "validateAndInitiateOrder"] },
+    }),
+    payRequest: () => ({
+      kind: "msg", route: "payReq", from: "order", to: "payment", label: "OrderCreatedEvent", tone: "req",
+      title: "order-service asks payment-service to take the price",
+      desc: "After the commit, OrderCreatedEvent is published on payment-request with the status PENDING (pay). order-service has no outbox yet, so it publishes directly.",
+      msg: avro.paymentRequest("PENDING"),
+    }),
+    paymentOk: () => ({
+      kind: "local", actor: "payment", tone: "ok",
+      title: "payment-service takes the price from the credit",
+      desc: "The customer has enough credit: the price is subtracted, a DEBIT entry is added to the credit history, the payment is saved as COMPLETED and the answer is written to the outbox, in the same transaction.",
+      set: { payment: "COMPLETED", credit: "500.00 → 450.00", history: "DEBIT 50.00", payOutbox: "PaymentCompletedEvent" },
+    }),
+    paymentNoCredit: () => ({
+      kind: "local", actor: "payment", tone: "fail",
+      title: "payment-service finds the credit too low",
+      desc: "The customer has 25.00 for a 50.00 order. The payment is saved as FAILED for the record, the credit is left unchanged and the answer, with its failure message, goes to the outbox.",
+      set: { payment: "FAILED", credit: "25.00 (unchanged)", history: "—", payOutbox: "PaymentFailedEvent" },
+      failure: "Customer with id=… doesn't have enough credit for payment!",
+    }),
+    payCompleted: () => ({
+      kind: "msg", route: "payRes", from: "payment", to: "order", label: "PaymentCompletedEvent", tone: "ok",
+      title: "The outbox scheduler publishes the payment answer",
+      desc: "PaymentResponseKafkaListener receives paymentStatus COMPLETED and calls PaymentResponseHandler.paymentCompleted.",
+      msg: avro.paymentResponse("COMPLETED"), start: { payOutbox: "" },
+    }),
+    payFailed: (reason) => ({
+      kind: "msg", route: "payRes", from: "payment", to: "order", label: "PaymentFailedEvent", tone: "fail",
+      title: "The outbox scheduler publishes the failed payment",
+      desc: "PaymentResponseKafkaListener receives paymentStatus FAILED and calls PaymentResponseHandler.paymentFailed.",
+      msg: avro.paymentResponse("FAILED", [reason]), start: { payOutbox: "" },
+    }),
+    orderPaid: () => ({
+      kind: "local", actor: "order", tone: "ok",
+      title: "OrderPaymentSaga.process marks the order PAID",
+      desc: "The saga step saves the order as PAID in a transaction and returns OrderPaidEvent. The handler publishes it only after the commit.",
+      set: { order: "PAID", saga: ["OrderPaymentSaga.process", "PENDING → PAID"] },
+    }),
+    approvalRequest: () => ({
+      kind: "msg", route: "raReq", from: "order", to: "restaurant", label: "OrderPaidEvent", tone: "req",
+      title: "order-service asks the restaurant to approve the order",
+      desc: "PaymentResponseHandler publishes OrderPaidEvent on restaurant-approval-request, with the products and the total price.",
+      msg: avro.approvalRequest(),
+    }),
+    restaurantOk: () => ({
+      kind: "local", actor: "restaurant", tone: "ok",
+      title: "restaurant-service approves the order",
+      desc: "Restaurant.validateOrder finds the order paid, every product available and the total correct. The approval is saved as APPROVED and the answer goes to the outbox.",
+      set: { approval: "APPROVED", products: "Pizza ×1 ✔ available", total: "50.00 ✔", restOutbox: "OrderApprovedEvent" },
+    }),
+    restaurantReject: (variant) => ({
+      kind: "local", actor: "restaurant", tone: "fail",
+      title: variant === "product" ? "restaurant-service finds a product unavailable" : "restaurant-service finds a wrong total",
+      desc: (variant === "product"
+        ? "Restaurant.validateOrder finds that the pizza is no longer available."
+        : "Restaurant.validateOrder sums the products with the restaurant's current prices and gets 45.00, not the 50.00 the order says.")
+        + " The approval is saved as REJECTED and the answer, with its failure message, goes to the outbox.",
+      set: variant === "product"
+        ? { approval: "REJECTED", products: "Pizza ×1 ✘ not available", total: "50.00 ✔", restOutbox: "OrderRejectedEvent" }
+        : { approval: "REJECTED", products: "Pizza ×1 ✔ available", total: "45.00 ≠ 50.00 ✘", restOutbox: "OrderRejectedEvent" },
+      failure: variant === "product" ? "Product with id: … is not available" : "Price total is not correct for order: …",
+    }),
+    approved: () => ({
+      kind: "msg", route: "raRes", from: "restaurant", to: "order", label: "OrderApprovedEvent", tone: "ok",
+      title: "The outbox scheduler publishes the approval",
+      desc: "RestaurantApprovalResponseKafkaListener receives orderApprovalStatus APPROVED and calls RestaurantApprovalHandler.orderApproved.",
+      msg: avro.approvalResponse("APPROVED"), start: { restOutbox: "" },
+    }),
+    rejected: (reason) => ({
+      kind: "msg", route: "raRes", from: "restaurant", to: "order", label: "OrderRejectedEvent", tone: "fail",
+      title: "The outbox scheduler publishes the rejection",
+      desc: "RestaurantApprovalResponseKafkaListener receives orderApprovalStatus REJECTED and calls RestaurantApprovalHandler.orderRejected.",
+      msg: avro.approvalResponse("REJECTED", [reason]), start: { restOutbox: "" },
+    }),
+    orderApproved: () => ({
+      kind: "local", actor: "order", tone: "ok",
+      title: "OrderApprovalSaga.process marks the order APPROVED",
+      desc: "This is the last step: it returns EmptyEvent, so nothing more is published. The saga is over.",
+      set: { order: "APPROVED", saga: ["OrderApprovalSaga.process", "PAID → APPROVED"] },
+    }),
+    orderCancelling: () => ({
+      kind: "local", actor: "order", tone: "comp",
+      title: "OrderApprovalSaga.compensate marks the order CANCELLING",
+      desc: "The customer has already paid, so the order can't be cancelled yet: it becomes CANCELLING, the failure messages are stored, and the step returns OrderCancellingEvent to ask for a refund.",
+      set: { order: "CANCELLING", saga: ["OrderApprovalSaga.compensate", "PAID → CANCELLING"] },
+    }),
+    refundRequest: () => ({
+      kind: "msg", route: "payReq", from: "order", to: "payment", label: "OrderCancellingEvent", tone: "comp",
+      title: "order-service asks payment-service for a refund",
+      desc: "RestaurantApprovalHandler publishes OrderCancellingEvent after the commit. It uses the same topic as the payment, payment-request, but with the status CANCELLED.",
+      msg: avro.paymentRequest("CANCELLED"),
+    }),
+    refundOk: () => ({
+      kind: "local", actor: "payment", tone: "comp",
+      title: "payment-service gives the price back",
+      desc: "payment-service finds the payment by order id, adds the price back to the credit, adds a CREDIT entry to the history, saves the payment as CANCELLED and writes the answer to the outbox.",
+      set: { payment: "CANCELLED", credit: "450.00 → 500.00", history: "CREDIT 50.00", payOutbox: "PaymentRefundedEvent" },
+    }),
+    refundKo: () => ({
+      kind: "local", actor: "payment", tone: "fail",
+      title: "payment-service can't refund",
+      desc: "The refund is refused (the payment has an invalid price, for example). The credit is left unchanged, the payment is saved as FAILED and a failed answer goes to the outbox.",
+      set: { payment: "FAILED", credit: "450.00 (unchanged)", history: "DEBIT 50.00", payOutbox: "PaymentFailedEvent" },
+      failure: "Total price must be greater than zero!",
+    }),
+    refunded: () => ({
+      kind: "msg", route: "payRes", from: "payment", to: "order", label: "PaymentRefundedEvent", tone: "comp",
+      title: "The outbox scheduler publishes the refund",
+      desc: "PaymentResponseKafkaListener receives paymentStatus CANCELLED, which means refunded, and calls PaymentResponseHandler.paymentRefunded.",
+      msg: avro.paymentResponse("CANCELLED"), start: { payOutbox: "" },
+    }),
+    orderCancelled: (from, desc) => ({
+      kind: "local", actor: "order", tone: desc ? "warn" : "fail",
+      title: "OrderPaymentSaga.compensate marks the order CANCELLED",
+      desc: desc || (from === "PENDING"
+        ? "Nothing was taken from the customer, so there is nothing to undo: the order is CANCELLED with the failure messages and the step returns EmptyEvent. restaurant-service never hears about this order."
+        : "The refund is done: the order is CANCELLED and the step returns EmptyEvent. The customer has their money back."),
+      set: { order: "CANCELLED", saga: ["OrderPaymentSaga.compensate", from + " → CANCELLED"] },
+    }),
+    inactive: () => ({
+      kind: "local", actor: "order", tone: "fail",
+      title: "order-service refuses the order",
+      desc: "OrderDomainService.validateAndInitiateOrder throws OrderDomainException because the restaurant is not active. The transaction rolls back: nothing is saved and nothing is published.",
+      set: { order: "NOT SAVED", saga: ["OrderDomainService", "OrderDomainException"] },
+      failure: "Restaurant … is not active !",
+    }),
+    badRequest: () => ({
+      kind: "http", route: "httpBack", actor: "order", label: "400", tone: "fail",
+      title: "The customer gets 400 Bad Request",
+      desc: "OrderGlobalExceptionHandler maps the OrderDomainException to 400 Bad Request with the error message. Kafka, payment-service and restaurant-service are never involved.",
+      payload: { status: 400, body: { code: "Bad Request", message: "Restaurant … is not active !" } },
+      set: { customer: "400 Bad Request" },
+    }),
+  };
+
+  const SCENARIOS = [
+    {
+      id: "approved", name: "Order approved", sub: "Happy path · 4 messages", tone: "ok", credit: "500.00",
+      outcome: ["ok", "Order APPROVED. The customer paid 50.00 and the restaurant accepted the order."],
+      steps: () => [S.post(), S.orderCreated(), S.payRequest(), S.paymentOk(), S.payCompleted(), S.orderPaid(),
+                    S.approvalRequest(), S.restaurantOk(), S.approved(), S.orderApproved()],
+    },
+    {
+      id: "insufficient-credit", name: "Insufficient credit", sub: "Payment failed · 2 messages", tone: "fail", credit: "25.00",
+      outcome: ["fail", "Order CANCELLED. Nothing was taken, nothing to undo, restaurant-service never contacted."],
+      steps: () => {
+        const reason = "Customer with id=… doesn't have enough credit for payment!";
+        return [S.post(), S.orderCreated(), S.payRequest(), S.paymentNoCredit(), S.payFailed(reason), S.orderCancelled("PENDING")];
+      },
+    },
+    {
+      id: "product-unavailable", name: "Product unavailable", sub: "Rejected, refunded · 6 messages", tone: "comp", credit: "500.00",
+      outcome: ["comp", "Order CANCELLED after compensation. The customer's 50.00 was given back."],
+      steps: () => [S.post(), S.orderCreated(), S.payRequest(), S.paymentOk(), S.payCompleted(), S.orderPaid(),
+                    S.approvalRequest(), S.restaurantReject("product"), S.rejected("Product with id: … is not available"),
+                    S.orderCancelling(), S.refundRequest(), S.refundOk(), S.refunded(), S.orderCancelled("CANCELLING")],
+    },
+    {
+      id: "wrong-total", name: "Wrong total price", sub: "Rejected, refunded · 6 messages", tone: "comp", credit: "500.00",
+      outcome: ["comp", "Order CANCELLED after compensation. The customer's 50.00 was given back."],
+      steps: () => [S.post(), S.orderCreated(), S.payRequest(), S.paymentOk(), S.payCompleted(), S.orderPaid(),
+                    S.approvalRequest(), S.restaurantReject("total"), S.rejected("Price total is not correct for order: …"),
+                    S.orderCancelling(), S.refundRequest(), S.refundOk(), S.refunded(), S.orderCancelled("CANCELLING")],
+    },
+    {
+      id: "refund-failed", name: "Refund failed", sub: "Not handled yet · 6 messages", tone: "warn", credit: "500.00",
+      outcome: ["warn", "Order CANCELLED, but the customer was never refunded. This case is not handled yet (see saga.md, scenario 4)."],
+      steps: () => {
+        const failed = S.payFailed("Total price must be greater than zero!");
+        failed.title = "The outbox scheduler publishes the failed refund";
+        failed.desc = "The answer is FAILED, the same status as a failed payment, so order-service runs PaymentResponseHandler.paymentFailed.";
+        return [S.post(), S.orderCreated(), S.payRequest(), S.paymentOk(), S.payCompleted(), S.orderPaid(),
+                S.approvalRequest(), S.restaurantReject("product"), S.rejected("Product with id: … is not available"),
+                S.orderCancelling(), S.refundRequest(), S.refundKo(), failed,
+                S.orderCancelled("CANCELLING", "order-service can't tell a failed refund from a failed payment: paymentFailed runs, the order is CANCELLED and the step returns EmptyEvent. The customer never gets their 50.00 back.")];
+      },
+    },
+    {
+      id: "restaurant-inactive", name: "Restaurant inactive", sub: "Refused by order-service · 0 messages", tone: "fail", credit: "500.00",
+      outcome: ["fail", "Request refused with 400. No order was saved and no event was published."],
+      steps: () => [S.post(), S.inactive(), S.badRequest()],
+    },
+  ];
+
+  // ---------------------------------------------------------------- DOM helpers
+  const $ = (id) => document.getElementById(id);
+  const NS = "http://www.w3.org/2000/svg";
+  const svgEl = (tag, attrs = {}, parent) => {
+    const el = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    if (parent) parent.appendChild(el);
+    return el;
+  };
+  const cssVar = (name) => `var(${name})`;
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // routes
+  const routesG = $("routes");
+  const routeEls = {};
+  for (const [pts, key] of CONNECTORS) {
+    const el = svgEl("polyline", { class: "route", points: pts.map((p) => p.join(",")).join(" "), "marker-end": "url(#arrow)" }, routesG);
+    (routeEls[key] ||= []).push(el);
+  }
+
+  // topics
+  const topicsG = $("topics");
+  const topicEls = {};
+  for (const [name, t] of Object.entries(TOPICS)) {
+    const g = svgEl("g", {}, topicsG);
+    const rect = svgEl("rect", { class: "topic", x: TOPIC_X, y: t.y - 30, width: TOPIC_W, height: 60, rx: 9 }, g);
+    const label = svgEl("text", { class: "topic-name", x: TOPIC_CX, y: t.y - 13, "text-anchor": "middle" }, g);
+    label.textContent = name;
+    const arrow = svgEl("text", { class: "offset", x: t.dir === "right" ? TOPIC_X + TOPIC_W - 10 : TOPIC_X + 10, y: t.y + 22, "text-anchor": t.dir === "right" ? "end" : "start" }, g);
+    arrow.textContent = t.dir === "right" ? "→" : "←";
+    const offset = svgEl("text", { class: "offset", x: t.dir === "right" ? TOPIC_X + 10 : TOPIC_X + TOPIC_W - 10, y: t.y + 22, "text-anchor": t.dir === "right" ? "start" : "end" }, g);
+    const cells = svgEl("g", {}, g);
+    topicEls[name] = { rect, offset, cells };
+  }
+
+  // ---------------------------------------------------------------- state
+  let scenario = SCENARIOS[0];
+  let steps = [];
+  let cursor = 0;            // number of completed steps
+  let anim = null;           // { step, index, elapsed, dur, appended }
+  let playing = false;
+  let speed = 1;
+  let gapLeft = 0;           // pause between steps while playing
+  let lastRendered = {};
+
+  function baseState() {
+    return {
+      order: "—", history: [], saga: ["—", ""], customer: "",
+      payment: "—", credit: scenario.credit, history2: "—", payOutbox: "",
+      approval: "—", products: "Pizza ×1", total: PRICE, restOutbox: "",
+      topics: Object.fromEntries(Object.keys(TOPICS).map((k) => [k, []])),
+    };
+  }
+  function applySet(st, set) {
+    if (!set) return;
+    for (const [k, v] of Object.entries(set)) {
+      if (k === "order") { st.order = v; if (v !== "NOT SAVED") st.history.push(v); }
+      else if (k === "history") st.history2 = v;
+      else st[k] = v;
+    }
+  }
+  // State after `n` completed steps, plus the start effects of step `n` when it is running.
+  function stateAt(n, running, appended) {
+    const st = baseState();
+    for (let i = 0; i < n; i++) {
+      const s = steps[i];
+      applySet(st, s.start);
+      if (s.kind === "msg") st.topics[s.msg.topic].push(s.tone);
+      applySet(st, s.set);
+    }
+    if (running) {
+      const s = steps[n];
+      applySet(st, s.start);
+      if (s.kind === "msg" && appended) st.topics[s.msg.topic].push(s.tone);
+    }
+    return st;
+  }
+
+  // ---------------------------------------------------------------- rendering
+  function setText(id, text, flash) {
+    const el = $(id);
+    if (el.textContent === text) return;
+    el.textContent = text;
+    if (flash && !reducedMotion) { el.classList.remove("flash"); el.getBoundingClientRect(); el.classList.add("flash"); }
+  }
+  function toneColor(status) { return cssVar(TONE[STATUS_TONE[status]] || "--line-strong"); }
+
+  function renderDiagram(st, flash) {
+    // order
+    setText("order-status", st.order, flash);
+    const chip = $("order-chip");
+    const c = st.order === "—" ? cssVar("--line-strong") : toneColor(st.order);
+    chip.style.stroke = c;
+    chip.style.fill = st.order === "—" ? cssVar("--surface-2") : `color-mix(in srgb, ${c} 13%, var(--surface))`;
+    $("order-status").style.fill = st.order === "—" ? cssVar("--muted") : c;
+
+    const hist = $("order-history");
+    const key = st.history.join(">");
+    if (hist.dataset.key !== key) {
+      hist.dataset.key = key;
+      hist.replaceChildren();
+      st.history.forEach((h, i) => {
+        const g = svgEl("g", { class: "hist-chip" }, hist);
+        const y = 232 + i * 36;
+        const col = toneColor(h);
+        svgEl("rect", { x: 180, y, width: 120, height: 26, rx: 13, style: `fill: color-mix(in srgb, ${col} 13%, var(--surface)); stroke: ${col}` }, g);
+        const t = svgEl("text", { x: 240, y: y + 17, "text-anchor": "middle", style: `fill: ${col}` }, g);
+        t.textContent = h;
+        if (flash && i === st.history.length - 1 && !reducedMotion) g.classList.add("flash");
+      });
+    }
+    setText("order-saga", st.saga[0], flash);
+    setText("order-saga-2", st.saga[1], flash);
+    setText("customer-result", st.customer, flash);
+    $("customer-result").style.fill = cssVar("--tone-fail");
+
+    // payment
+    setText("pay-status", st.payment, flash);
+    $("pay-status").style.fill = st.payment === "—" ? cssVar("--muted") : toneColor(st.payment);
+    setText("pay-credit", st.credit, flash);
+    setText("pay-history", st.history2, flash);
+    setText("pay-outbox-txt", st.payOutbox, flash);
+    $("pay-outbox").classList.toggle("full", !!st.payOutbox);
+
+    // restaurant
+    setText("rest-status", st.approval, flash);
+    $("rest-status").style.fill = st.approval === "—" ? cssVar("--muted") : toneColor(st.approval);
+    setText("rest-products", st.products, flash);
+    $("rest-products").style.fill = st.products.includes("✘") ? cssVar("--tone-fail") : "";
+    setText("rest-total", st.total, flash);
+    $("rest-total").style.fill = st.total.includes("✘") ? cssVar("--tone-fail") : "";
+    setText("rest-outbox-txt", st.restOutbox, flash);
+    $("rest-outbox").classList.toggle("full", !!st.restOutbox);
+
+    // topics
+    for (const [name, list] of Object.entries(st.topics)) {
+      const el = topicEls[name];
+      el.offset.textContent = list.length ? `offset ${list.length - 1}` : "empty";
+      const k = list.join(",");
+      if (el.cells.dataset.key !== k) {
+        el.cells.dataset.key = k;
+        el.cells.replaceChildren();
+        const dir = TOPICS[name].dir;
+        list.forEach((tone, i) => {
+          const x = dir === "right" ? TOPIC_X + 12 + i * 14 : TOPIC_X + TOPIC_W - 24 - i * 14;
+          svgEl("rect", { x, y: TOPICS[name].y - 4, width: 11, height: 11, rx: 2, style: `fill: ${cssVar(TONE[tone])}` }, el.cells);
+        });
+      }
+    }
+  }
+
+  function highlight(step) {
+    for (const k of Object.keys(ACTOR)) $(ACTOR[k].box).classList.remove("pulse");
+    for (const list of Object.values(routeEls)) list.forEach((r) => { r.classList.remove("active"); r.style.removeProperty("--rc"); });
+    for (const t of Object.values(topicEls)) t.rect.classList.remove("hot");
+    if (!step) return;
+    if (step.kind === "local") $(ACTOR[step.actor].box).classList.add("pulse");
+    else {
+      (routeEls[step.route] || []).forEach((r) => { r.classList.add("active"); r.style.setProperty("--rc", cssVar(TONE[step.tone])); });
+      if (step.kind === "msg") topicEls[step.msg.topic].rect.classList.add("hot");
+    }
+  }
+
+  function renderPanel(index) {
+    const total = steps.length;
+    const step = steps[Math.min(index, total - 1)];
+    const finished = cursor >= total && !anim;
+    $("now-count").textContent = `Step ${Math.min(index + 1, total)} of ${total}`;
+
+    const tag = $("now-tag");
+    if (step.kind === "msg") { tag.textContent = `${ACTOR[step.from].name} → ${ACTOR[step.to].name}`; tag.style.color = cssVar(TONE[step.tone]); }
+    else if (step.kind === "http") { tag.textContent = step.route === "http" ? "Customer → order-service" : "order-service → Customer"; tag.style.color = cssVar(TONE[step.tone]); }
+    else { tag.textContent = ACTOR[step.actor].name; tag.style.color = cssVar(ACTOR[step.actor].color); }
+
+    $("now-title").textContent = step.title;
+    $("now-desc").textContent = step.desc;
+
+    const kv = $("now-kv");
+    kv.replaceChildren();
+    const add = (k, v) => { const dt = document.createElement("dt"); dt.textContent = k; const dd = document.createElement("dd"); dd.textContent = v; kv.append(dt, dd); };
+    if (step.kind === "msg") {
+      add("event", step.label);
+      add("topic", step.msg.topic);
+      add("key", step.msg.key + " (orderId)");
+      add("model", step.msg.model);
+    }
+    if (step.failure) add("failure", step.failure);
+
+    const pre = $("now-payload");
+    const payload = step.kind === "msg" ? step.msg.value : step.payload;
+    pre.hidden = !payload;
+    if (payload) pre.textContent = JSON.stringify(payload, null, 2);
+
+    const out = $("outcome");
+    out.classList.toggle("show", finished);
+    if (finished) {
+      const [tone, text] = scenario.outcome;
+      const col = cssVar(TONE[tone]);
+      out.textContent = text;
+      out.style.borderColor = col;
+      out.style.color = col;
+      out.style.background = `color-mix(in srgb, ${col} 10%, var(--surface))`;
+    }
+
+    // step list
+    [...$("steps").children].forEach((li, i) => {
+      li.classList.toggle("done", i < cursor);
+      li.classList.toggle("current", i === index);
+    });
+    // Scroll the list itself (never the page) so the current step stays visible.
+    const list = $("steps"), cur = list.children[index];
+    if (cur) {
+      const top = cur.offsetTop, bottom = top + cur.offsetHeight;
+      if (top < list.scrollTop) list.scrollTop = top;
+      else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+    }
+
+    $("progress-bar").style.width = `${(cursor / total) * 100}%`;
+    $("btn-prev").disabled = cursor === 0 && !anim;
+    $("btn-next").disabled = cursor >= total && !anim;
+  }
+
+  function renderStatic(flash) {
+    renderDiagram(stateAt(cursor, false), flash);
+    highlight(null);
+    $("token").style.display = "none";
+    renderPanel(Math.max(cursor - 1, 0));
+  }
+
+  function buildStepList() {
+    const ol = $("steps");
+    ol.replaceChildren();
+    steps.forEach((s, i) => {
+      const li = document.createElement("li");
+      const b = document.createElement("button");
+      b.type = "button";
+      const num = document.createElement("span"); num.className = "num"; num.textContent = String(i + 1).padStart(2, "0");
+      const kind = document.createElement("span"); kind.className = "kind " + s.kind;
+      kind.style.background = s.kind === "local" ? cssVar(ACTOR[s.actor].color) : cssVar(TONE[s.tone]);
+      const txt = document.createElement("span");
+      txt.textContent = s.kind === "msg" ? s.label : s.kind === "http" ? (s.route === "http" ? "POST /orders" : "400 Bad Request") : s.title;
+      const small = document.createElement("small");
+      small.textContent = s.kind === "msg" ? `${s.msg.topic} · ${Object.values(s.msg.value).find((v, j) => /Status$/.test(Object.keys(s.msg.value)[j]))}`
+        : s.kind === "http" ? "HTTP" : ACTOR[s.actor].name;
+      txt.appendChild(small);
+      b.append(num, kind, txt);
+      b.addEventListener("click", () => jumpTo(i));
+      li.appendChild(b);
+      ol.appendChild(li);
+    });
+  }
+
+  // ---------------------------------------------------------------- animation
+  const DUR = { msg: 3000, http: 1300, local: 1700 };
+  const GAP = 450;
+  const ease = (t) => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+  function along(pts, p) {
+    const lens = [];
+    let total = 0;
+    for (let i = 1; i < pts.length; i++) { const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); lens.push(l); total += l; }
+    let d = p * total;
+    for (let i = 0; i < lens.length; i++) {
+      if (d <= lens[i] || i === lens.length - 1) {
+        const t = lens[i] ? Math.min(d / lens[i], 1) : 1;
+        return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t];
+      }
+      d -= lens[i];
+    }
+    return pts[pts.length - 1];
+  }
+
+  function setupToken(step) {
+    const tok = $("token");
+    const label = $("token-label");
+    label.textContent = step.label;
+    // Show the token before measuring: a hidden SVG text measures 0 and the pill would collapse to a dot.
+    tok.style.display = "";
+    const measured = label.getComputedTextLength();
+    const w = (measured > 0 ? measured : step.label.length * 7.2) + 22;
+    const bg = $("token-bg");
+    bg.setAttribute("x", -w / 2);
+    bg.setAttribute("width", w);
+    bg.style.fill = cssVar(TONE[step.tone]);
+  }
+  function placeToken([x, y]) { $("token").setAttribute("transform", `translate(${x.toFixed(1)},${y.toFixed(1)})`); }
+
+  function startStep(index, manual) {
+    if (index >= steps.length) { stop(); return; }
+    const step = steps[index];
+    anim = { step, index, elapsed: 0, dur: reducedMotion ? 250 : DUR[step.kind], appended: false, manual };
+    renderDiagram(stateAt(index, true, false), true);
+    highlight(step);
+    if (step.kind !== "local") { setupToken(step); placeToken(ROUTES[step.route].leg1[0]); }
+    else $("token").style.display = "none";
+    renderPanel(index);
+  }
+
+  function finishStep() {
+    if (!anim) return;
+    cursor = anim.index + 1;
+    anim = null;
+    renderDiagram(stateAt(cursor, false), true);
+    highlight(null);
+    $("token").style.display = "none";
+    renderPanel(cursor - 1);
+    if (cursor >= steps.length) stop();
+    else gapLeft = GAP;
+  }
+
+  function tick(dt) {
+    if (!anim) return;
+    if (!playing && !anim.manual) return;
+    anim.elapsed += dt * speed;
+    const p = Math.min(anim.elapsed / anim.dur, 1);
+    const { step } = anim;
+    if (step.kind === "msg") {
+      const r = ROUTES[step.route];
+      if (p < 0.42) placeToken(along(r.leg1, ease(p / 0.42)));
+      else if (p < 0.58) {
+        placeToken(r.leg1[r.leg1.length - 1]);
+        if (!anim.appended) { anim.appended = true; renderDiagram(stateAt(anim.index, true, true), true); }
+      } else placeToken(along(r.leg2, ease((p - 0.58) / 0.42)));
+    } else if (step.kind === "http") {
+      placeToken(along(ROUTES[step.route].leg1, ease(p)));
+    }
+    if (p >= 1) finishStep();
+  }
+
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(now - last, 100);
+    last = now;
+    if (anim) tick(dt);
+    else if (playing && cursor < steps.length) {
+      gapLeft -= dt * speed;
+      if (gapLeft <= 0) startStep(cursor, false);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  // ---------------------------------------------------------------- controls
+  function setPlaying(v) {
+    playing = v;
+    $("play-text").textContent = v ? "Pause" : (cursor >= steps.length ? "Replay" : "Play");
+    $("play-icon").innerHTML = v ? '<path d="M3 2h4v12H3zM9 2h4v12H9z"/>' : '<path d="M4 2l10 6-10 6z"/>';
+  }
+  function stop() { setPlaying(false); }
+
+  function play() {
+    if (cursor >= steps.length && !anim) { cursor = 0; renderStatic(false); }
+    if (anim) anim.manual = false;
+    gapLeft = 0;
+    setPlaying(true);
+  }
+  function togglePlay() { playing ? setPlaying(false) : play(); }
+
+  function next() {
+    if (anim) { finishStep(); return; }
+    if (cursor < steps.length) startStep(cursor, true);
+  }
+  function prev() {
+    if (anim) { anim = null; }
+    else if (cursor > 0) cursor--;
+    setPlaying(false);
+    renderStatic(false);
+  }
+  function jumpTo(i) {
+    anim = null;
+    setPlaying(false);
+    cursor = i;
+    renderStatic(false);
+    startStep(i, true);
+  }
+  function reset() {
+    anim = null;
+    cursor = 0;
+    setPlaying(false);
+    renderStatic(false);
+  }
+
+  function selectScenario(id, autoplay) {
+    scenario = SCENARIOS.find((s) => s.id === id) || SCENARIOS[0];
+    steps = scenario.steps();
+    [...$("scenarios").children].forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.id === scenario.id)));
+    if (location.hash.slice(1) !== scenario.id) history.replaceState(null, "", "#" + scenario.id);
+    buildStepList();
+    lastRendered = {};
+    $("order-history").dataset.key = "x";
+    for (const t of Object.values(topicEls)) t.cells.dataset.key = "x";
+    reset();
+    if (autoplay) play();
+  }
+
+  // scenario buttons
+  for (const s of SCENARIOS) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "scenario";
+    b.dataset.id = s.id;
+    b.innerHTML = `<span class="name"><i class="dot" style="background:${cssVar(TONE[s.tone])}"></i></span><span class="sub"></span>`;
+    b.querySelector(".name").append(s.name);
+    b.querySelector(".sub").textContent = s.sub;
+    b.addEventListener("click", () => selectScenario(s.id, true));
+    $("scenarios").appendChild(b);
+  }
+
+  $("btn-play").addEventListener("click", togglePlay);
+  $("btn-next").addEventListener("click", next);
+  $("btn-prev").addEventListener("click", prev);
+  $("btn-reset").addEventListener("click", reset);
+  $("speed").addEventListener("change", (e) => { speed = Number(e.target.value); });
+  document.addEventListener("keydown", (e) => {
+    if (e.target.closest("select, input, textarea")) return;
+    if (e.key === " ") { e.preventDefault(); togglePlay(); }
+    else if (e.key === "ArrowRight") { e.preventDefault(); next(); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); prev(); }
+    else if (e.key === "Home") { e.preventDefault(); reset(); }
+  });
+  window.addEventListener("hashchange", () => selectScenario(location.hash.slice(1), false));
+
+  selectScenario(location.hash.slice(1), false);
+  requestAnimationFrame((t) => { last = t; frame(t); });
+})();
+</script>
+</body>
+</html>

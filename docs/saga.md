@@ -4,6 +4,9 @@ An order goes through two services before it is final: **payment-service** takes
 credit, then **restaurant-service** approves the order. order-service drives the saga: it reacts to each answer,
 changes the order's status and sends the next request.
 
+To watch the messages travel between the services and Kafka, scenario by scenario, open
+[saga-animation.html](saga-animation.html) in a browser.
+
 - [How the saga is built](#how-the-saga-is-built)
 - [Order statuses](#order-statuses)
 - [Scenario 1: order approved](#scenario-1-order-approved-happy-path)
