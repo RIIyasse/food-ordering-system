@@ -1,4 +1,4 @@
-package com.ilyasse.foodordering.kafka.consumer.config
+package com.ilyasse.foodordering.kafka.consumer
 
 import com.ilyasse.foodordering.kafka.config.data.KafkaConfigData
 import com.ilyasse.foodordering.kafka.config.data.KafkaConsumerConfigData

@@ -1,4 +1,4 @@
-package com.ilyasse.foodordering
+package com.ilyasse.foodordering.kafka.consumer
 
 import org.apache.avro.specific.SpecificRecordBase
 

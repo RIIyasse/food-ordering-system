@@ -1,6 +1,6 @@
 package com.ilyasse.foodordering.restaurant.adapter.messaging.listener.kafka
 
-import com.ilyasse.foodordering.KafkaConsumer
+import com.ilyasse.foodordering.kafka.consumer.KafkaConsumer
 import com.ilyasse.foodordering.kafka.order.avro.model.RestaurantApprovalRequestAvroModel
 import com.ilyasse.foodordering.restaurant.adapter.messaging.mapper.RestaurantMessagingDataMapper
 import com.ilyasse.foodordering.restaurant.application.exception.RestaurantApplicationServiceException
