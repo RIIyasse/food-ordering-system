@@ -22,7 +22,7 @@ class PaymentRequestKafkaListener(
     private val logger = LoggerFactory.getLogger(PaymentRequestKafkaListener::class.java)
 
     @KafkaListener(
-        id = "\${kafka-consumer-config.payment-consumer-group-id}",
+        id = "\${kafka-consumer-config.payment-request-consumer-group-id}",
         topics = ["\${payment-service.payment-request-topic-name}"],
     )
     override fun receive(

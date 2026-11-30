@@ -21,7 +21,7 @@ class RestaurantApprovalRequestKafkaListener(
     private val logger = LoggerFactory.getLogger(RestaurantApprovalRequestKafkaListener::class.java)
 
     @KafkaListener(
-        id = "\${kafka-consumer-config.restaurant-approval-consumer-group-id}",
+        id = "\${kafka-consumer-config.restaurant-approval-request-consumer-group-id}",
         topics = ["\${restaurant-service.restaurant-approval-request-topic-name}"],
     )
     override fun receive(
