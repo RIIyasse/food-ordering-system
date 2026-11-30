@@ -24,6 +24,9 @@ class Restaurant(
         private set
 
     fun validateOrder(failureMessages: MutableList<String>) {
+        // order-service checks this when the order is created, but the restaurant may have closed since.
+        if (!active)
+            failureMessages += "Restaurant with id: ${id.value} is not active"
         if (orderDetail.orderStatus != OrderStatus.PAID)
             failureMessages += "Payment is not completed for order: ${orderDetail.id.value}"
 

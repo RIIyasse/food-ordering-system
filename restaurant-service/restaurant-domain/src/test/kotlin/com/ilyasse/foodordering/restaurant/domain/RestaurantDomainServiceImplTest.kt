@@ -85,18 +85,33 @@ class RestaurantDomainServiceImplTest {
         assertThat(event.failureMessages).containsExactly("Product with id: ${unknown.id.value} is not available")
     }
 
+    @Test
+    fun `rejects an order of a restaurant that is not active`() {
+        val restaurant = order(total = "50.00", ordered(burger, 1), active = false)
+
+        val event = restaurantDomainService.validateOrder(restaurant, failureMessages)
+
+        assertThat(event).isInstanceOf(OrderRejectedEvent::class.java)
+        assertThat(event.failureMessages).containsExactly("Restaurant with id: ${restaurant.id.value} is not active")
+    }
+
     private fun catalogueProduct(price: String, available: Boolean) =
         Product(ProductId(UUID.randomUUID()), name = "product", price = Money(price), available = available)
 
     /** An ordered product: the catalogue product's id and a quantity, nothing else. */
     private fun ordered(catalogueProduct: Product, quantity: Int) = Product(catalogueProduct.id, quantity)
 
-    private fun order(total: String, vararg products: Product, status: OrderStatus = OrderStatus.PAID): Restaurant {
+    private fun order(
+        total: String,
+        vararg products: Product,
+        status: OrderStatus = OrderStatus.PAID,
+        active: Boolean = true,
+    ): Restaurant {
         val restaurant = Restaurant(
             id = RestaurantId.new(),
             orderDetail = OrderDetail(OrderId.new(), status, Money(total), products.toList()),
         )
-        restaurant.confirmRestaurantInformation(active = true, catalogue = listOf(burger, pizza, soldOut))
+        restaurant.confirmRestaurantInformation(active = active, catalogue = listOf(burger, pizza, soldOut))
         return restaurant
     }
 }
