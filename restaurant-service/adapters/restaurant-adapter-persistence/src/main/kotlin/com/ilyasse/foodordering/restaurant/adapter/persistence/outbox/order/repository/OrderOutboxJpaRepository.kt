@@ -1,7 +1,7 @@
-package com.ilyasse.foodordering.restaurant.adapter.persistence.outbox.repository
+package com.ilyasse.foodordering.restaurant.adapter.persistence.outbox.order.repository
 
 import com.ilyasse.foodordering.outbox.OutboxStatus
-import com.ilyasse.foodordering.restaurant.adapter.persistence.outbox.entity.OrderOutboxEntity
+import com.ilyasse.foodordering.restaurant.adapter.persistence.outbox.order.entity.OrderOutboxEntity
 import org.springframework.data.jpa.repository.JpaRepository
 import java.util.UUID
 

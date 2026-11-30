@@ -1,14 +1,15 @@
-package com.ilyasse.foodordering.restaurant.application.messaging.restaurantapproval
+package com.ilyasse.foodordering.restaurant.application.usecase.restaurantapproval
 
 import com.ilyasse.foodordering.common.domain.valueobject.Money
 import com.ilyasse.foodordering.common.domain.valueobject.OrderApprovalStatus
 import com.ilyasse.foodordering.common.domain.valueobject.RestaurantOrderStatus
 import com.ilyasse.foodordering.outbox.OutboxStatus
-import com.ilyasse.foodordering.restaurant.application.messaging.restaurantapproval.dto.ProductDTO
-import com.ilyasse.foodordering.restaurant.application.messaging.restaurantapproval.dto.RestaurantApprovalRequest
-import com.ilyasse.foodordering.restaurant.application.outbox.model.OrderOutboxMessage
-import com.ilyasse.foodordering.restaurant.application.outbox.scheduler.OrderOutboxHelper
-import com.ilyasse.foodordering.restaurant.application.port.output.messaging.RestaurantApprovalResponseMessagePublisher
+import com.ilyasse.foodordering.restaurant.application.usecase.restaurantapproval.dto.ProductDTO
+import com.ilyasse.foodordering.restaurant.application.usecase.restaurantapproval.dto.RestaurantApprovalRequest
+import com.ilyasse.foodordering.restaurant.application.outbox.order.OrderOutbox
+import com.ilyasse.foodordering.restaurant.application.outbox.order.OrderOutboxMessage
+import com.ilyasse.foodordering.restaurant.application.outbox.order.OrderOutboxRelay
+import com.ilyasse.foodordering.restaurant.application.port.output.messaging.order.RestaurantApprovalResponsePublisher
 import com.ilyasse.foodordering.restaurant.application.port.output.persistence.OrderApprovalRepository
 import com.ilyasse.foodordering.restaurant.application.port.output.persistence.OrderOutboxRepository
 import com.ilyasse.foodordering.restaurant.application.port.output.persistence.RestaurantRepository
@@ -37,20 +38,22 @@ import kotlin.time.Clock
 
 /**
  * Tests an approval request from the input port to what reaches the output ports. The domain and the
- * outbox helper are the real ones; only the repositories and the publisher are mocks.
+ * order outbox are the real ones; only the repositories and the publisher are mocks.
  */
-class RestaurantApprovalRequestHelperTest {
+class HandleRestaurantApprovalRequestServiceTest {
     private val restaurantRepository: RestaurantRepository = mock()
     private val orderApprovalRepository: OrderApprovalRepository = mock()
     private val orderOutboxRepository: OrderOutboxRepository = mock()
-    private val publisher: RestaurantApprovalResponseMessagePublisher = mock()
+    private val publisher: RestaurantApprovalResponsePublisher = mock()
+    private val orderOutbox = OrderOutbox(orderOutboxRepository)
 
-    private val helper = RestaurantApprovalRequestHelper(
+    private val handleRestaurantApprovalRequestService = HandleRestaurantApprovalRequestService(
         restaurantDomainService = RestaurantDomainServiceImpl(),
         restaurantRepository = restaurantRepository,
         orderApprovalRepository = orderApprovalRepository,
-        orderOutboxHelper = OrderOutboxHelper(orderOutboxRepository),
-        restaurantApprovalResponseMessagePublisher = publisher,
+        orderOutbox = orderOutbox,
+        orderOutboxRelay = OrderOutboxRelay(orderOutbox, publisher),
+        restaurantApprovalResponsePublisher = publisher,
     )
 
     private val burgerId = UUID.randomUUID()
@@ -76,7 +79,7 @@ class RestaurantApprovalRequestHelperTest {
     fun `saves the approval and a STARTED outbox message with the response`() {
         val request = approvalRequest(quantity = 2, price = "100.00")
 
-        helper.persistOrderApproval(request)
+        handleRestaurantApprovalRequestService.approveOrder(request)
 
         val approval = argumentCaptor<OrderApproval>().apply { verify(orderApprovalRepository).save(capture()) }.firstValue
         assertThat(approval.approvalStatus).isEqualTo(OrderApprovalStatus.APPROVED)
@@ -94,7 +97,7 @@ class RestaurantApprovalRequestHelperTest {
 
     @Test
     fun `rejects the order when its total is wrong and says why in the response`() {
-        helper.persistOrderApproval(approvalRequest(quantity = 2, price = "90.00"))
+        handleRestaurantApprovalRequestService.approveOrder(approvalRequest(quantity = 2, price = "90.00"))
 
         val outbox = savedOutboxMessage()
         assertThat(outbox.approvalStatus).isEqualTo(OrderApprovalStatus.REJECTED)
@@ -108,7 +111,7 @@ class RestaurantApprovalRequestHelperTest {
         whenever(orderOutboxRepository.findByTypeAndSagaIdAndOutboxStatus(ORDER_SAGA_NAME, request.sagaId, OutboxStatus.COMPLETED))
             .thenReturn(alreadySent)
 
-        helper.persistOrderApproval(request)
+        handleRestaurantApprovalRequestService.approveOrder(request)
 
         verify(publisher).publish(eq(alreadySent), any())
         verify(orderApprovalRepository, never()).save(any())
@@ -120,7 +123,7 @@ class RestaurantApprovalRequestHelperTest {
         whenever(restaurantRepository.findRestaurantInformation(any())).thenReturn(null)
 
         assertThatExceptionOfType(RestaurantNotFoundException::class.java)
-            .isThrownBy { helper.persistOrderApproval(approvalRequest(quantity = 1, price = "50.00")) }
+            .isThrownBy { handleRestaurantApprovalRequestService.approveOrder(approvalRequest(quantity = 1, price = "50.00")) }
         verify(orderOutboxRepository, never()).save(any())
     }
 

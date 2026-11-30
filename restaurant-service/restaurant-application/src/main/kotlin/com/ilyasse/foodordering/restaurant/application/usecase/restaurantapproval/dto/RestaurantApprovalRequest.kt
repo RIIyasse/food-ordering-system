@@ -1,11 +1,11 @@
-package com.ilyasse.foodordering.restaurant.application.messaging.restaurantapproval.dto
+package com.ilyasse.foodordering.restaurant.application.usecase.restaurantapproval.dto
 
 import com.ilyasse.foodordering.common.domain.valueobject.RestaurantOrderStatus
 import java.math.BigDecimal
 import java.util.UUID
 import kotlin.time.Instant
 
-/** A paid order the order service asks the restaurant to approve. */
+/** A paid order order-service asks the restaurant to approve. */
 data class RestaurantApprovalRequest(
     val id: UUID,
     val sagaId: UUID,

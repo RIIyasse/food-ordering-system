@@ -1,7 +1,7 @@
 package com.ilyasse.foodordering.restaurant.application.port.output.persistence
 
 import com.ilyasse.foodordering.outbox.OutboxStatus
-import com.ilyasse.foodordering.restaurant.application.outbox.model.OrderOutboxMessage
+import com.ilyasse.foodordering.restaurant.application.outbox.order.OrderOutboxMessage
 import java.util.UUID
 
 interface OrderOutboxRepository {
