@@ -4,6 +4,9 @@ An order goes through two services before it is final: **payment-service** takes
 credit, then **restaurant-service** approves the order. order-service drives the saga: it reacts to each answer,
 changes the order's status and sends the next request.
 
+This page is the business view. For the classes, the words we use and how a message moves through the code, see
+[order-service-flows.md](order-service-flows.md).
+
 - [How the saga is built](#how-the-saga-is-built)
 - [Order statuses](#order-statuses)
 - [Scenario 1: order approved](#scenario-1-order-approved-happy-path)
@@ -18,12 +21,28 @@ Each step is a `SagaStep` in `order-application/.../saga/`:
 
 | Step | `process` (happy path) | `compensate` (failure) |
 |---|---|---|
-| `OrderPaymentSaga` | payment completed: `PENDING → PAID`, returns `OrderPaidEvent` | payment failed or refunded: `→ CANCELLED`, returns `EmptyEvent` |
-| `OrderApprovalSaga` | restaurant approved: `PAID → APPROVED`, returns `EmptyEvent` | restaurant rejected: `PAID → CANCELLING`, returns `OrderCancellingEvent` |
+| `PaymentSagaStep` | payment completed: `PENDING → PAID`, writes the approval request to the outbox | payment failed or refunded: `→ CANCELLED` |
+| `RestaurantApprovalSagaStep` | restaurant approved: `PAID → APPROVED` | restaurant rejected: `PAID → CANCELLING`, writes the refund request to the outbox |
 
-The saga steps save the order in a transaction and return the event. The handlers (`PaymentResponseHandler`,
-`RestaurantApprovalHandler`) publish it **after** the commit, so the other services never hear about a change that
-was rolled back. `EmptyEvent` means the saga ends there and nothing is published.
+Each saga step saves the order **and** the outbox rows in one transaction, so a request exists only if the order
+change was committed. `PaymentOutboxRelay` and `RestaurantApprovalOutboxRelay` then send the rows in `STARTED` outbox
+status, and the outbox cleaners (`PaymentOutboxCleaner`, `RestaurantApprovalOutboxCleaner`) delete them at midnight once the saga is over.
+
+Each saga has at most one row per outbox table (the unique index is on `type, saga_id, saga_status`). Its saga status
+moves with the saga:
+
+| Step | `payment_outbox` row | `restaurant_approval_outbox` row |
+|---|---|---|
+| Order created | new, `STARTED` | |
+| Payment completed | `PROCESSING` | new, `PROCESSING` |
+| Payment failed | `FAILED` | |
+| Restaurant approved | `SUCCEEDED` | `SUCCEEDED` |
+| Restaurant rejected | `COMPENSATING`, payload replaced by the refund request, outbox status back to `STARTED` | `COMPENSATING` |
+| Payment refunded | `COMPENSATED` | `COMPENSATED` |
+| Refund failed (scenario 4) | `FAILED` | `FAILED` |
+
+A saga step first looks up its row in the status it expects. If there is none, the response was already handled
+and the step does nothing, which makes the steps idempotent.
 
 The events below are each service's domain events. On Kafka they travel as Avro models whose **status** field tells
 the receiver which case it is:
@@ -74,11 +93,11 @@ sequenceDiagram
     O->>P: OrderCreatedEvent<br/>payment-request · PENDING
     Note over P: price taken from credit<br/>Payment COMPLETED
     P-->>O: PaymentCompletedEvent<br/>payment-response · COMPLETED
-    Note over O: OrderPaymentSaga.process<br/>Order PAID
+    Note over O: PaymentSagaStep.process<br/>Order PAID
     O->>R: OrderPaidEvent<br/>restaurant-approval-request · PAID
     Note over R: restaurant active,<br/>products available<br/>OrderApproval APPROVED
     R-->>O: OrderApprovedEvent<br/>restaurant-approval-response · APPROVED
-    Note over O: OrderApprovalSaga.process<br/>Order APPROVED ✔ (EmptyEvent: end)
+    Note over O: RestaurantApprovalSagaStep.process<br/>Order APPROVED ✔ (end)
 ```
 
 1. **Customer → order-service:** the customer places the order. order-service validates it and saves it as
@@ -87,13 +106,13 @@ sequenceDiagram
    `PENDING`). payment-service takes the price from the customer's credit, saves the payment as `COMPLETED` and writes
    the answer to its outbox.
 3. **`PaymentCompletedEvent`:** payment-service's outbox scheduler publishes the answer (`payment-response`, status
-   `COMPLETED`). `OrderPaymentSaga.process` marks the order **`PAID`**.
-4. **`OrderPaidEvent`:** once the order is saved, `PaymentResponseHandler` asks restaurant-service to approve it
+   `COMPLETED`). `PaymentSagaStep.process` marks the order **`PAID`**.
+4. **`OrderPaidEvent`:** the approval request is saved to the outbox with the order, and `RestaurantApprovalOutboxRelay` asks restaurant-service to approve it
    (`restaurant-approval-request`). restaurant-service checks that the restaurant is active and every product is
    available, saves the approval and writes the answer to its outbox.
 5. **`OrderApprovedEvent`:** restaurant-service's outbox scheduler publishes the answer
-   (`restaurant-approval-response`, status `APPROVED`). `OrderApprovalSaga.process` marks the order **`APPROVED`**.
-   It's the last step, so it returns `EmptyEvent` and nothing more is sent.
+   (`restaurant-approval-response`, status `APPROVED`). `RestaurantApprovalSagaStep.process` marks the order **`APPROVED`**.
+   It's the last step, so nothing more is sent.
 
 ---
 
@@ -114,7 +133,7 @@ sequenceDiagram
     O->>P: OrderCreatedEvent<br/>payment-request · PENDING
     Note over P: not enough credit<br/>credit left unchanged<br/>Payment FAILED
     P-->>O: PaymentFailedEvent<br/>payment-response · FAILED
-    Note over O: OrderPaymentSaga.compensate<br/>Order CANCELLED ✘ (EmptyEvent: end)
+    Note over O: PaymentSagaStep.compensate<br/>Order CANCELLED ✘ (end)
     Note over R: never contacted
 ```
 
@@ -123,8 +142,8 @@ sequenceDiagram
    too low: it saves the payment as `FAILED` for the record, leaves the credit unchanged and writes the answer, with
    its failure messages, to its outbox.
 3. **`PaymentFailedEvent`:** the answer arrives on `payment-response` with the status `FAILED`, and
-   `PaymentResponseHandler.paymentFailed` runs. `OrderPaymentSaga.compensate` marks the order **`CANCELLED`** and
-   stores the failure messages. No money was taken, so it returns `EmptyEvent` and the saga ends.
+   `PaymentSagaStep.paymentFailed` runs. `PaymentSagaStep.compensate` marks the order **`CANCELLED`** and
+   stores the failure messages. No money was taken, so the saga ends.
    restaurant-service never hears about this order.
 
 ---
@@ -147,34 +166,35 @@ sequenceDiagram
     O->>P: OrderCreatedEvent<br/>payment-request · PENDING
     Note over P: price taken from credit<br/>Payment COMPLETED
     P-->>O: PaymentCompletedEvent<br/>payment-response · COMPLETED
-    Note over O: OrderPaymentSaga.process<br/>Order PAID
+    Note over O: PaymentSagaStep.process<br/>Order PAID
     O->>R: OrderPaidEvent<br/>restaurant-approval-request · PAID
     Note over R: restaurant inactive or<br/>product unavailable<br/>OrderApproval REJECTED
     R-->>O: OrderRejectedEvent<br/>restaurant-approval-response · REJECTED
     rect rgba(220, 120, 0, 0.12)
     Note over O,P: compensation
-    Note over O: OrderApprovalSaga.compensate<br/>Order CANCELLING
+    Note over O: RestaurantApprovalSagaStep.compensate<br/>Order CANCELLING
     O->>P: OrderCancellingEvent<br/>payment-request · CANCELLED
     Note over P: price given back as credit<br/>Payment CANCELLED
     P-->>O: PaymentRefundedEvent<br/>payment-response · CANCELLED
-    Note over O: OrderPaymentSaga.compensate<br/>Order CANCELLED ✘ (EmptyEvent: end)
+    Note over O: PaymentSagaStep.compensate<br/>Order CANCELLED ✘ (end)
     end
 ```
 
 Steps 1 to 4 are the same as in scenario 1: the order ends up **`PAID`** and is sent to restaurant-service.
 
 5. **`OrderRejectedEvent`:** restaurant-service finds a problem, saves the approval as `REJECTED` and answers with
-   its failure messages (`restaurant-approval-response`, status `REJECTED`). `OrderApprovalSaga.compensate` marks the
+   its failure messages (`restaurant-approval-response`, status `REJECTED`). `RestaurantApprovalSagaStep.compensate` marks the
    order **`CANCELLING`**. It isn't cancelled yet, because the customer has already paid.
-6. **`OrderCancellingEvent`:** once the order is saved, `RestaurantApprovalHandler` asks payment-service for a refund.
+6. **`OrderCancellingEvent`:** the refund request is saved to the outbox with the order, and `PaymentOutboxRelay`
+   asks payment-service for a refund.
    It uses the **same topic** as the payment, `payment-request`, with the status `CANCELLED`. payment-service finds
    the payment by order id, adds the price back to the customer's credit (a `CREDIT` history entry), saves the
    payment as `CANCELLED` and writes the answer to its outbox.
 7. **`PaymentRefundedEvent`:** the answer arrives on `payment-response` with the status `CANCELLED`, and
-   `PaymentResponseHandler.paymentRefunded` runs. `OrderPaymentSaga.compensate` marks the order **`CANCELLED`**. The
+   `PaymentSagaStep.paymentRefunded` runs. `PaymentSagaStep.compensate` marks the order **`CANCELLED`**. The
    saga ends, and the customer has their money back.
 
-`OrderPaymentSaga.compensate` ends both scenario 2 and scenario 3. That's why `Order.cancel()` accepts both
+`PaymentSagaStep.compensate` ends both scenario 2 and scenario 3. That's why `Order.cancel()` accepts both
 `PENDING` (payment failed) and `CANCELLING` (refund done).
 
 ---
@@ -194,7 +214,7 @@ sequenceDiagram
     O->>P: OrderCancellingEvent<br/>payment-request · CANCELLED
     Note over P: refund invalid<br/>credit left unchanged<br/>Payment FAILED
     P-->>O: PaymentFailedEvent<br/>payment-response · FAILED
-    Note over O: OrderPaymentSaga.compensate<br/>Order CANCELLED ⚠ customer not refunded
+    Note over O: PaymentSagaStep.compensate<br/>Order CANCELLED ⚠ customer not refunded
 ```
 
 1. **`OrderCancellingEvent`:** order-service asks for the refund, the same as in scenario 3.
@@ -209,8 +229,8 @@ answer. The order then stays **`CANCELLING`** forever.
 
 ## Technical failures (not handled yet)
 
-- **The same message arrives twice:** Kafka delivers at least once. The steps don't check the current status yet, so a
-  second answer throws an `OrderDomainException`.
-- **Kafka is down after the commit:** the order is saved but the event is lost. order-service has no outbox yet,
-  unlike payment-service and restaurant-service.
+- **The same message arrives twice:** handled. Each step looks up its outbox row in the saga status it expects and
+  ignores the answer if the row has already moved on.
+- **Kafka is down after the commit:** handled. The requests are in the outbox and the schedulers keep sending the
+  `STARTED` rows until they succeed.
 - **No answer ever comes:** there is no timeout for orders that stay `PENDING`, `PAID` or `CANCELLING`.

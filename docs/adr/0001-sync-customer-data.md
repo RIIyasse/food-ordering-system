@@ -15,7 +15,7 @@ superseded-by: —
 ## Context
 
 `customer-service` owns the customer data in its own database. When an order is created, `order-service` must check
-that the customer exists (`OrderCreateHelper.checkCustomer(customerId)`). order-service already has its own
+that the customer exists (`CreateOrderTransaction.checkCustomer(customerId)`, formerly `OrderCreateHelper`). order-service already has its own
 `customer` table for that check, but nothing keeps it in sync with customer-service.
 
 Constraints the solution must satisfy:
