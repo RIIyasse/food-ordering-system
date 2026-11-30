@@ -30,6 +30,8 @@ springBootStarterLogging = { module = "org.springframework.boot:spring-boot-star
 # Needed by Spring for Kotlin classes (constructor parameter names, default values, nullability). Version from the Kotlin BOM in Spring Boot's BOM.
 kotlinReflect = { module = "org.jetbrains.kotlin:kotlin-reflect" }
 springBootStarterValidation = { module = "org.springframework.boot:spring-boot-starter-validation" }
+# Jackson ObjectMapper/JsonMapper with Spring Boot's defaults (Kotlin + java.time modules). Replaces the deprecated spring-boot-starter-json in Boot 4.
+springBootStarterJackson = { module = "org.springframework.boot:spring-boot-starter-jackson" }
 springBootStarterWeb = { module = "org.springframework.boot:spring-boot-starter-web" } # Spring MVC + embedded Tomcat + Jackson (REST controllers)
 springBootStarterDataJpa = { module = "org.springframework.boot:spring-boot-starter-data-jpa" } # Spring Data JPA + Hibernate + HikariCP
 # PostgreSQL JDBC driver, versioned by the Spring Boot BOM.
@@ -42,6 +44,9 @@ mockitoCore = { module = "org.mockito:mockito-core" }
 mockitoJunitJupiter = { module = "org.mockito:mockito-junit-jupiter" }
 # Not managed by the Spring Boot BOM, so it needs an explicit version.
 mockitoKotlin = { module = "org.mockito.kotlin:mockito-kotlin", version.ref = "mockitoKotlin" }
+# Testcontainers 2.x, versioned by the testcontainers-bom that the Spring Boot BOM imports.
+testcontainersPostgresql = { module = "org.testcontainers:testcontainers-postgresql" } # PostgreSQLContainer
+testcontainersJunitJupiter = { module = "org.testcontainers:testcontainers-junit-jupiter" } # @Testcontainers, @Container
 # Kafka, used by the infrastructure kafka modules. Modules add them without a version, e.g. `implementation(libs.springKafka)`.
 # spring-kafka is versioned by the Spring Boot BOM.
 springKafka = { module = "org.springframework.kafka:spring-kafka" }
