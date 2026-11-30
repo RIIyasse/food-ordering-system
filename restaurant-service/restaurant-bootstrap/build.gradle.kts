@@ -4,6 +4,9 @@ plugins {
     kotlin("plugin.spring")        // opens @Configuration and @SpringBootApplication classes for Spring's CGLIB proxies
 }
 
+// Mockito's jar, attached to the test JVM as a Java agent (see the Test task below).
+val mockitoAgent = configurations.create("mockitoAgent")
+
 dependencies {
     implementation(projects.restaurantService.restaurantDomain)
     implementation(projects.restaurantService.restaurantApplication)
@@ -14,25 +17,22 @@ dependencies {
     implementation(libs.kotlinReflect)               // required by Spring for Kotlin classes (constructor binding, ...)
     runtimeOnly(libs.postgresql)                     // JDBC driver for spring.datasource
 
-    testImplementation(libs.springBootStarterTest)   // @SpringBootTest
-    testImplementation(projects.common.commonDomain) // OrderApprovalStatus, RestaurantOrderStatus
-    testImplementation("com.ilyasse.foodordering:outbox")
-    testImplementation("com.ilyasse.foodordering:saga")
+    testImplementation(libs.springBootStarterTest)        // @SpringBootTest, @MockitoBean, @MockitoSpyBean, JUnit, AssertJ
+    testImplementation(libs.mockitoKotlin)                // doAnswer { }.whenever(...)
+    testImplementation(libs.testcontainersPostgresql)     // the PostgreSQL the approval request tests run against
+    testImplementation(libs.testcontainersJunitJupiter)   // starts and stops the container with the test class
+    testImplementation(projects.common.commonDomain)      // OrderApprovalStatus, RestaurantOrderStatus
+    testImplementation("com.ilyasse.foodordering:outbox") // OutboxStatus of the outbox rows
+    testImplementation("com.ilyasse.foodordering:saga")   // ORDER_SAGA_NAME
+    mockitoAgent(platform(libs.springBootBom))            // same Mockito version as the test classpath
+    mockitoAgent(libs.mockitoCore) { isTransitive = false }
 }
 
-// The integration tests need the PostgreSQL database of infrastructure/docker-compose/postgresql:
-// `test` leaves them out so the build works without it, `integrationTest` runs only them.
+// The integration tests start their own PostgreSQL with Testcontainers; they are skipped when Docker is not running.
 tasks.test {
-    useJUnitPlatform { excludeTags("integration") }
-}
-
-val integrationTest by tasks.registering(Test::class) {
-    description = "Runs the tests tagged \"integration\" (needs the local PostgreSQL database)."
-    group = LifecycleBasePlugin.VERIFICATION_GROUP
-    testClassesDirs = sourceSets.test.get().output.classesDirs
-    classpath = sourceSets.test.get().runtimeClasspath
-    useJUnitPlatform { includeTags("integration") }
-    shouldRunAfter(tasks.test)
+    // Load Mockito as an agent at JVM start instead of letting it attach itself at runtime (see order-application).
+    jvmArgs("-javaagent:${mockitoAgent.asPath}")
+    jvmArgs("-Xshare:off")
 }
 
 // <image><name>${project.groupId}/restaurant.service:${project.version}</name></image>

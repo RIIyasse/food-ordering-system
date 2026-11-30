@@ -44,9 +44,11 @@ It consumes the `payment-request` topic and publishes the answers to `payment-re
 (`payment.order_outbox`), sent every 10 s by a scheduler.
 
 ### Integration tests
-`./gradlew build` runs the unit tests only. The tests tagged `integration` need the PostgreSQL database (step 1):
+The integration tests of the bootstrap modules start their own PostgreSQL with Testcontainers: they run with
+`./gradlew build` (or `test`) when Docker is running, and are skipped otherwise. The local database (step 1) and
+Kafka are not needed.
 ```
-./gradlew :payment-service:payment-bootstrap:integrationTest :restaurant-service:restaurant-bootstrap:integrationTest
+./gradlew :order-service:order-bootstrap:test :payment-service:payment-bootstrap:test :restaurant-service:restaurant-bootstrap:test
 ```
 
 
