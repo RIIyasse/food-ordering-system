@@ -3,9 +3,9 @@ package com.ilyasse.foodordering.payment.bootstrap
 import com.ilyasse.foodordering.common.domain.valueobject.PaymentOrderStatus
 import com.ilyasse.foodordering.common.domain.valueobject.PaymentStatus
 import com.ilyasse.foodordering.outbox.OutboxStatus
-import com.ilyasse.foodordering.payment.adapter.persistence.outbox.repository.OrderOutboxJpaRepository
-import com.ilyasse.foodordering.payment.application.messaging.paymentrequest.PaymentRequestMessageListener
-import com.ilyasse.foodordering.payment.application.messaging.paymentrequest.dto.PaymentRequest
+import com.ilyasse.foodordering.payment.adapter.persistence.outbox.order.repository.OrderOutboxJpaRepository
+import com.ilyasse.foodordering.payment.application.usecase.paymentrequest.HandlePaymentRequestUseCase
+import com.ilyasse.foodordering.payment.application.usecase.paymentrequest.dto.PaymentRequest
 import com.ilyasse.foodordering.saga.SagaConstants.ORDER_SAGA_NAME
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Tag
@@ -37,12 +37,12 @@ import kotlin.time.Clock
         "payment-service.outbox-scheduler-initial-delay=3600000",
     ],
 )
-class PaymentRequestMessageListenerIT {
+class PaymentRequestConcurrencyIT {
 
     private val logger = LoggerFactory.getLogger(javaClass)
 
     @Autowired
-    private lateinit var paymentRequestMessageListener: PaymentRequestMessageListener
+    private lateinit var handlePaymentRequestUseCase: HandlePaymentRequestUseCase
 
     @Autowired
     private lateinit var orderOutboxJpaRepository: OrderOutboxJpaRepository
@@ -50,7 +50,7 @@ class PaymentRequestMessageListenerIT {
     @Test
     fun `pays a request delivered twice only once`() {
         val sagaId = UUID.randomUUID()
-        paymentRequestMessageListener.completePayment(paymentRequest(sagaId))
+        handlePaymentRequestUseCase.completePayment(paymentRequest(sagaId))
         completePaymentExpectingDuplicate(sagaId, "second delivery")
 
         assertOrderOutbox(sagaId)
@@ -74,7 +74,7 @@ class PaymentRequestMessageListenerIT {
 
     private fun completePaymentExpectingDuplicate(sagaId: UUID, label: String) {
         try {
-            paymentRequestMessageListener.completePayment(paymentRequest(sagaId))
+            handlePaymentRequestUseCase.completePayment(paymentRequest(sagaId))
         } catch (e: DataAccessException) {
             logger.error("DataAccessException occurred for {} with sql state: {}", label, (e.rootCause as? SQLException)?.sqlState)
         }

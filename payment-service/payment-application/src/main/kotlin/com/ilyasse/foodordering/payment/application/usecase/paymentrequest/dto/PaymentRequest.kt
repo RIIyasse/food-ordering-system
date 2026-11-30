@@ -1,4 +1,4 @@
-package com.ilyasse.foodordering.payment.application.messaging.paymentrequest.dto
+package com.ilyasse.foodordering.payment.application.usecase.paymentrequest.dto
 
 import com.ilyasse.foodordering.common.domain.valueobject.PaymentOrderStatus
 import java.math.BigDecimal

@@ -1,4 +1,4 @@
-package com.ilyasse.foodordering.payment.application.outbox.model
+package com.ilyasse.foodordering.payment.application.outbox.order
 
 import com.ilyasse.foodordering.common.domain.valueobject.PaymentStatus
 import com.ilyasse.foodordering.outbox.OutboxStatus
@@ -6,8 +6,8 @@ import java.util.UUID
 import kotlin.time.Instant
 
 /**
- * A payment response waiting in the outbox table to be published to the order service.
- * [version] is the optimistic lock: two schedulers cannot both mark the same message as sent.
+ * One row of the order outbox: a [PaymentResponsePayload] waiting to be sent to order-service.
+ * [version] is the optimistic lock: an update made from a stale copy of the row fails.
  */
 data class OrderOutboxMessage(
     val id: UUID,
@@ -15,7 +15,7 @@ data class OrderOutboxMessage(
     val createdAt: Instant,
     val processedAt: Instant?,
     val type: String,
-    val payload: OrderEventPayload,
+    val payload: PaymentResponsePayload,
     val paymentStatus: PaymentStatus,
     val outboxStatus: OutboxStatus,
     val version: Int = 0,

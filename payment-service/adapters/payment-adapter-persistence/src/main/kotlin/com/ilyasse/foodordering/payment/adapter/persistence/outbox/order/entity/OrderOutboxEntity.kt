@@ -1,9 +1,9 @@
-package com.ilyasse.foodordering.payment.adapter.persistence.outbox.entity
+package com.ilyasse.foodordering.payment.adapter.persistence.outbox.order.entity
 
 import com.ilyasse.foodordering.common.domain.valueobject.PaymentStatus
 import com.ilyasse.foodordering.outbox.OutboxStatus
 import com.ilyasse.foodordering.payment.adapter.persistence.BaseEntity
-import com.ilyasse.foodordering.payment.application.outbox.model.OrderEventPayload
+import com.ilyasse.foodordering.payment.application.outbox.order.PaymentResponsePayload
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
@@ -26,7 +26,7 @@ class OrderOutboxEntity(
     var type: String,
     // jsonb column: Hibernate converts the payload to and from JSON.
     @JdbcTypeCode(SqlTypes.JSON)
-    var payload: OrderEventPayload,
+    var payload: PaymentResponsePayload,
     @Enumerated(EnumType.STRING)
     var outboxStatus: OutboxStatus,
     @Enumerated(EnumType.STRING)

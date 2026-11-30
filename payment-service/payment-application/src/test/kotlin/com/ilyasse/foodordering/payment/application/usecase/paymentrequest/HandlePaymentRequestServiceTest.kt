@@ -1,4 +1,4 @@
-package com.ilyasse.foodordering.payment.application.messaging.paymentrequest
+package com.ilyasse.foodordering.payment.application.usecase.paymentrequest
 
 import com.ilyasse.foodordering.common.domain.valueobject.CustomerId
 import com.ilyasse.foodordering.common.domain.valueobject.Money
@@ -6,14 +6,15 @@ import com.ilyasse.foodordering.common.domain.valueobject.OrderId
 import com.ilyasse.foodordering.common.domain.valueobject.PaymentOrderStatus
 import com.ilyasse.foodordering.common.domain.valueobject.PaymentStatus
 import com.ilyasse.foodordering.outbox.OutboxStatus
-import com.ilyasse.foodordering.payment.application.messaging.paymentrequest.dto.PaymentRequest
-import com.ilyasse.foodordering.payment.application.outbox.model.OrderOutboxMessage
-import com.ilyasse.foodordering.payment.application.outbox.scheduler.OrderOutboxHelper
-import com.ilyasse.foodordering.payment.application.port.output.messaging.PaymentResponseMessagePublisher
+import com.ilyasse.foodordering.payment.application.outbox.order.OrderOutbox
+import com.ilyasse.foodordering.payment.application.outbox.order.OrderOutboxMessage
+import com.ilyasse.foodordering.payment.application.outbox.order.OrderOutboxRelay
+import com.ilyasse.foodordering.payment.application.port.output.messaging.order.PaymentResponsePublisher
 import com.ilyasse.foodordering.payment.application.port.output.persistence.CreditEntryRepository
 import com.ilyasse.foodordering.payment.application.port.output.persistence.CreditHistoryRepository
 import com.ilyasse.foodordering.payment.application.port.output.persistence.OrderOutboxRepository
 import com.ilyasse.foodordering.payment.application.port.output.persistence.PaymentRepository
+import com.ilyasse.foodordering.payment.application.usecase.paymentrequest.dto.PaymentRequest
 import com.ilyasse.foodordering.payment.domain.PaymentDomainServiceImpl
 import com.ilyasse.foodordering.payment.domain.entity.CreditEntry
 import com.ilyasse.foodordering.payment.domain.entity.CreditHistory
@@ -39,22 +40,24 @@ import kotlin.time.Clock
 
 /**
  * Tests a payment request from the input port to what reaches the output ports. The domain and the
- * outbox helper are the real ones; only the repositories and the publisher are mocks.
+ * order outbox are the real ones; only the repositories and the publisher are mocks.
  */
-class PaymentRequestHelperTest {
+class HandlePaymentRequestServiceTest {
     private val paymentRepository: PaymentRepository = mock()
     private val creditEntryRepository: CreditEntryRepository = mock()
     private val creditHistoryRepository: CreditHistoryRepository = mock()
     private val orderOutboxRepository: OrderOutboxRepository = mock()
-    private val publisher: PaymentResponseMessagePublisher = mock()
+    private val publisher: PaymentResponsePublisher = mock()
+    private val orderOutbox = OrderOutbox(orderOutboxRepository)
 
-    private val paymentRequestHelper = PaymentRequestHelper(
+    private val handlePaymentRequestService = HandlePaymentRequestService(
         paymentDomainService = PaymentDomainServiceImpl(),
         paymentRepository = paymentRepository,
         creditEntryRepository = creditEntryRepository,
         creditHistoryRepository = creditHistoryRepository,
-        orderOutboxHelper = OrderOutboxHelper(orderOutboxRepository),
-        paymentResponseMessagePublisher = publisher,
+        orderOutbox = orderOutbox,
+        orderOutboxRelay = OrderOutboxRelay(orderOutbox, publisher),
+        paymentResponsePublisher = publisher,
     )
 
     private val customerId = CustomerId.new()
@@ -77,7 +80,7 @@ class PaymentRequestHelperTest {
     fun `saves the payment, the new credit and a STARTED outbox message with the response`() {
         val request = paymentRequest(price = "100.00")
 
-        paymentRequestHelper.persistPayment(request)
+        handlePaymentRequestService.completePayment(request)
 
         val payment = argumentCaptor<Payment>().apply { verify(paymentRepository).save(capture()) }.firstValue
         assertThat(payment.orderId.value).isEqualTo(request.orderId)
@@ -99,7 +102,7 @@ class PaymentRequestHelperTest {
 
     @Test
     fun `keeps the customer's credit unchanged when the payment fails`() {
-        paymentRequestHelper.persistPayment(paymentRequest(price = "600.00")) // more than the 500.00 left
+        handlePaymentRequestService.completePayment(paymentRequest(price = "600.00")) // more than the 500.00 left
 
         verify(paymentRepository).save(any())
         verify(creditEntryRepository, never()).save(any())
@@ -119,7 +122,7 @@ class PaymentRequestHelperTest {
             )
         ).thenReturn(alreadySent)
 
-        paymentRequestHelper.persistPayment(request)
+        handlePaymentRequestService.completePayment(request)
 
         verify(publisher).publish(eq(alreadySent), any())
         verify(paymentRepository, never()).save(any())
@@ -133,7 +136,7 @@ class PaymentRequestHelperTest {
             Payment(OrderId(request.orderId), customerId, Money("100.00"), paymentStatus = PaymentStatus.COMPLETED)
         )
 
-        paymentRequestHelper.persistCancelPayment(request)
+        handlePaymentRequestService.cancelPayment(request)
 
         val credit = argumentCaptor<CreditEntry>().apply { verify(creditEntryRepository).save(capture()) }.firstValue
         assertThat(credit.totalCreditAmount).isEqualTo(Money("600.00"))
@@ -145,7 +148,7 @@ class PaymentRequestHelperTest {
         val request = paymentRequest(price = "100.00", status = PaymentOrderStatus.CANCELLED)
 
         assertThatExceptionOfType(PaymentNotFoundException::class.java)
-            .isThrownBy { paymentRequestHelper.persistCancelPayment(request) }
+            .isThrownBy { handlePaymentRequestService.cancelPayment(request) }
         verify(orderOutboxRepository, never()).save(any())
     }
 

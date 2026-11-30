@@ -2,7 +2,7 @@ package com.ilyasse.foodordering.payment.application.port.output.persistence
 
 import com.ilyasse.foodordering.common.domain.valueobject.PaymentStatus
 import com.ilyasse.foodordering.outbox.OutboxStatus
-import com.ilyasse.foodordering.payment.application.outbox.model.OrderOutboxMessage
+import com.ilyasse.foodordering.payment.application.outbox.order.OrderOutboxMessage
 import java.util.UUID
 
 interface OrderOutboxRepository {
