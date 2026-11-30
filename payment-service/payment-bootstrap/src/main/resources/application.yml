@@ -8,9 +8,9 @@ logging:
 payment-service:
   payment-request-topic-name: payment-request
   payment-response-topic-name: payment-response
-  # Every 10 s, the outbox scheduler publishes the payment responses still waiting in the outbox table.
-  outbox-scheduler-fixed-rate: 10000
-  outbox-scheduler-initial-delay: 10000
+  # Every second, the outbox scheduler publishes the payment responses still waiting in the outbox table.
+  outbox-scheduler-fixed-rate: 1000
+  outbox-scheduler-initial-delay: 1000
 
 spring:
   jpa:

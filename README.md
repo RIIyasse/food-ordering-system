@@ -29,7 +29,7 @@ url: http://localhost:8184
 url: http://localhost:8183
 ```
 It consumes the `restaurant-approval-request` topic and publishes the answers to `restaurant-approval-response`
-through an outbox table (`restaurant.order_outbox`), sent every 10 s by a scheduler.
+through an outbox table (`restaurant.order_outbox`), sent every second by a scheduler.
 6. Run the order application
 ```
 ./gradlew :order-service:order-bootstrap:bootRun
@@ -41,7 +41,7 @@ url: http://localhost:8181
 url: http://localhost:8182
 ```
 It consumes the `payment-request` topic and publishes the answers to `payment-response` through an outbox table
-(`payment.order_outbox`), sent every 10 s by a scheduler.
+(`payment.order_outbox`), sent every second by a scheduler.
 
 ### Integration tests
 The integration tests of the bootstrap modules start their own PostgreSQL with Testcontainers: they run with

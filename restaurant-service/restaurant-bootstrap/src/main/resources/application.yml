@@ -8,9 +8,9 @@ logging:
 restaurant-service:
   restaurant-approval-request-topic-name: restaurant-approval-request
   restaurant-approval-response-topic-name: restaurant-approval-response
-  # Every 10 s, the outbox scheduler publishes the approval responses still waiting in the outbox table.
-  outbox-scheduler-fixed-rate: 10000
-  outbox-scheduler-initial-delay: 10000
+  # Every second, the outbox scheduler publishes the approval responses still waiting in the outbox table.
+  outbox-scheduler-fixed-rate: 1000
+  outbox-scheduler-initial-delay: 1000
 
 spring:
   jpa:
