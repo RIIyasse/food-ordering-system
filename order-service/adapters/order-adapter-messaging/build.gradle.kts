@@ -11,4 +11,8 @@ dependencies {
     implementation("com.ilyasse.foodordering:kafka-consumer")
     implementation("com.ilyasse.foodordering:kafka-model") // Avro classes (PaymentRequestAvroModel, ...)
     implementation(libs.springBootStarter)                  // @ConfigurationProperties for OrderMessagingConfigData
+    implementation("com.ilyasse.foodordering:outbox")       // OutboxStatus passed to the outbox callback
+    implementation(libs.springBootStarterJackson)           // ObjectMapper to read the outbox payloads
+    // Reads the payloads back into their Kotlin data classes (no no-arg constructor).
+    runtimeOnly(libs.jacksonModuleKotlin)
 }

@@ -15,6 +15,8 @@ allOpen {
 dependencies {
     implementation(projects.orderService.orderApplication)
     implementation(projects.orderService.orderDomain) // domain entities for the mappers, OrderStatus (via common-domain)
+    implementation("com.ilyasse.foodordering:outbox") // OutboxStatus column of the outbox tables
+    implementation("com.ilyasse.foodordering:saga")   // SagaStatus column of the outbox tables
     implementation(libs.springBootStarterDataJpa)
     runtimeOnly(libs.postgresql) // JDBC driver, only needed at runtime
 }

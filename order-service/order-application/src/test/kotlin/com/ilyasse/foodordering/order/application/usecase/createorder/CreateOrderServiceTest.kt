@@ -6,14 +6,16 @@ import com.ilyasse.foodordering.common.domain.valueobject.OrderStatus
 import com.ilyasse.foodordering.common.domain.valueobject.RestaurantId
 import com.ilyasse.foodordering.order.application.usecase.createorder.dto.CreateOrderCommand
 import com.ilyasse.foodordering.order.application.port.output.ai.OrderNoteInterpreter
-import com.ilyasse.foodordering.order.application.port.output.messaging.OrderCreatedPaymentRequestMessagePublisher
+import com.ilyasse.foodordering.order.application.outbox.payment.PaymentOutbox
+import com.ilyasse.foodordering.order.application.outbox.payment.PaymentRequestPayload
 import com.ilyasse.foodordering.order.application.port.output.persistence.CustomerRepository
 import com.ilyasse.foodordering.order.application.port.output.persistence.OrderRepository
 import com.ilyasse.foodordering.order.application.port.output.persistence.RestaurantRepository
 import com.ilyasse.foodordering.order.domain.OrderDomainServiceImpl
 import com.ilyasse.foodordering.order.domain.entity.Order
-import com.ilyasse.foodordering.order.domain.event.OrderCreatedEvent
 import com.ilyasse.foodordering.order.domain.exception.OrderDomainException
+import com.ilyasse.foodordering.outbox.OutboxStatus
+import com.ilyasse.foodordering.saga.SagaStatus
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatExceptionOfType
 import org.junit.jupiter.api.BeforeEach
@@ -24,6 +26,8 @@ import org.junit.jupiter.params.provider.ValueSource
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argThat
 import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.doAnswer
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
@@ -43,17 +47,17 @@ class CreateOrderServiceTest {
     private val customerRepository: CustomerRepository = mock()
     private val restaurantRepository: RestaurantRepository = mock()
     private val orderRepository: OrderRepository = mock()
-    private val orderCreatedPublisher: OrderCreatedPaymentRequestMessagePublisher = mock()
+    private val paymentOutbox: PaymentOutbox = mock()
     private val orderNoteInterpreter: OrderNoteInterpreter = mock()
 
     private val createOrderUseCase: CreateOrderUseCase = CreateOrderService(
-        orderCreateHelper = OrderCreateHelper(
+        createOrderTransaction = CreateOrderTransaction(
             orderDomainService = OrderDomainServiceImpl(),
             orderRepository = orderRepository,
             customerRepository = customerRepository,
             restaurantRepository = restaurantRepository,
+            paymentOutbox = paymentOutbox,
         ),
-        orderCreatedPaymentRequestMessagePublisher = orderCreatedPublisher,
         orderNoteInterpreter = orderNoteInterpreter,
     )
 
@@ -65,8 +69,8 @@ class CreateOrderServiceTest {
     /** The orders as they were when saved, in save order. */
     private val savedOrders = mutableListOf<SavedOrder>()
 
-    /** The orders that had been saved when each event was published. */
-    private val savedWhenPublished = mutableListOf<List<SavedOrder>>()
+    /** The orders that had been saved when each outbox message was saved. */
+    private val savedWhenOutboxSaved = mutableListOf<List<SavedOrder>>()
 
     @BeforeEach
     fun stubPorts() {
@@ -80,10 +84,10 @@ class CreateOrderServiceTest {
             savedOrders += SavedOrder.of(order)
             order
         }
-        whenever(orderCreatedPublisher.publish(any())).thenAnswer {
-            savedWhenPublished += savedOrders.toList()
+        doAnswer {
+            savedWhenOutboxSaved += savedOrders.toList()
             Unit
-        }
+        }.whenever(paymentOutbox).addRequest(any(), any(), any(), any(), any())
     }
 
     @Test
@@ -99,19 +103,21 @@ class CreateOrderServiceTest {
     }
 
     @Test
-    fun `publishes OrderCreatedEvent for the order only once it is saved`() {
+    fun `saves a STARTED payment outbox message for the order once it is saved`() {
         createOrderUseCase.createOrder(validOrder())
 
-        val event = argumentCaptor<OrderCreatedEvent>()
-        verify(orderCreatedPublisher).publish(event.capture())
-        assertThat(event.firstValue.order.id.value).isEqualTo(savedOrders.single().id)
-        assertThat(savedWhenPublished.single()).containsExactlyElementsOf(savedOrders)
+        val payload = argumentCaptor<PaymentRequestPayload>()
+        verify(paymentOutbox).addRequest(
+            payload.capture(), eq(OrderStatus.PENDING), eq(SagaStatus.STARTED), eq(OutboxStatus.STARTED), any()
+        )
+        assertThat(payload.firstValue.orderId).isEqualTo(savedOrders.single().id.toString())
+        assertThat(savedWhenOutboxSaved.single()).containsExactlyElementsOf(savedOrders)
     }
 
     // The pricing rules themselves are tested in order-domain (OrderDomainServiceImplTest).
     // This one case checks the wiring around them: the command's item prices reach the Order,
     // the restaurant passed to the domain is the one loaded from the repository, and a rejection
-    // stops both the save and the publish.
+    // stops both the order save and the outbox save.
     @Test
     fun `rejects order when an item price differs from the restaurant's`() {
         assertOrderRejected(order {
@@ -160,7 +166,7 @@ class CreateOrderServiceTest {
 
         assertThat(response.orderStatus).isEqualTo(OrderStatus.PENDING)
         assertThat(savedOrders.single().preferences).isNull()
-        verify(orderCreatedPublisher).publish(any())
+        verify(paymentOutbox).addRequest(any(), any(), any(), any(), any())
     }
 
     /** An order from the known customer to the known restaurant, with the items given in [block]. */
@@ -181,7 +187,7 @@ class CreateOrderServiceTest {
         assertThatExceptionOfType(OrderDomainException::class.java)
             .isThrownBy { createOrderUseCase.createOrder(command) }
         assertThat(savedOrders).isEmpty()
-        verifyNoInteractions(orderCreatedPublisher)
+        verifyNoInteractions(paymentOutbox)
     }
 
     /** What a real repository would have stored: the order's state copied at the moment of the save. */

@@ -2,7 +2,6 @@ package com.ilyasse.foodordering.order.application.usecase.createorder
 
 import com.ilyasse.foodordering.common.domain.valueobject.OrderPreferences
 import com.ilyasse.foodordering.order.application.port.output.ai.OrderNoteInterpreter
-import com.ilyasse.foodordering.order.application.port.output.messaging.OrderCreatedPaymentRequestMessagePublisher
 import com.ilyasse.foodordering.order.application.usecase.createorder.dto.CreateOrderCommand
 import com.ilyasse.foodordering.order.application.usecase.createorder.dto.CreateOrderResponse
 import org.slf4j.LoggerFactory
@@ -12,18 +11,16 @@ import org.springframework.validation.annotation.Validated
 @Service
 @Validated // applies the @Valid constraints declared on CreateOrderUseCase
 internal class CreateOrderService(
-    private val orderCreateHelper: OrderCreateHelper,
-    private val orderCreatedPaymentRequestMessagePublisher: OrderCreatedPaymentRequestMessagePublisher,
-    private val orderNoteInterpreter: OrderNoteInterpreter,
+    private val createOrderTransaction: CreateOrderTransaction,
+    private val orderNoteInterpreter: OrderNoteInterpreter
 ) : CreateOrderUseCase {
     private val logger = LoggerFactory.getLogger(javaClass)
 
     override fun createOrder(createOrderCommand: CreateOrderCommand): CreateOrderResponse {
-        // Called before the transaction starts, so no database connection is held while the LLM answers.
         val orderPreferences = interpretOrderNotes(createOrderCommand.orderNotes)
-        val orderCreatedEvent = orderCreateHelper.persistOrder(createOrderCommand, orderPreferences)
-        logger.info("order is created with id {} ", orderCreatedEvent.aggregateId)
-        orderCreatedPaymentRequestMessagePublisher.publish(orderCreatedEvent)
+        // The order and its payment outbox message are saved together in one transaction.
+        val orderCreatedEvent = createOrderTransaction.persistOrderAndOutbox(createOrderCommand, orderPreferences)
+        logger.info("Order is created with id {}", orderCreatedEvent.aggregateId)
         return CreateOrderResponse(orderCreatedEvent.getTrackingId(), orderCreatedEvent.getOrderStatus(), "Order created successfully")
     }
 

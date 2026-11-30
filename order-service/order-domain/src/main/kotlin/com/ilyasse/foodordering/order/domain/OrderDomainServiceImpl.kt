@@ -61,11 +61,11 @@ class OrderDomainServiceImpl : OrderDomainService {
         log.info("Order with id: {} is approved", order.id.value);
     }
 
-    override fun initCancel(
+    override fun initiateCancel(
         order: Order,
         failuresMessages: MutableList<String>
     ): OrderCancellingEvent {
-        order.initCancel(failuresMessages)
+        order.initiateCancel(failuresMessages)
         log.info("Order with id: {} is cancelling, waiting for its refund", order.id.value)
         return OrderCancellingEvent(order.id, order)
     }

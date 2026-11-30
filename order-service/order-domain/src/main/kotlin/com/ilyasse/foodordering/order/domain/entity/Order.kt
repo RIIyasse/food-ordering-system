@@ -77,7 +77,7 @@ class Order(
     }
 
     /** The restaurant rejected a paid order: the order waits for its refund before it is cancelled. */
-    fun initCancel(failureMessages: MutableList<String>) {
+    fun initiateCancel(failureMessages: MutableList<String>) {
         if (orderStatus != OrderStatus.PAID)
             throw OrderDomainException("Order is not in correct state for cancel")
         orderStatus = OrderStatus.CANCELLING

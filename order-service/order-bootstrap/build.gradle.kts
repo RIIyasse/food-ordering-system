@@ -4,6 +4,9 @@ plugins {
     kotlin("plugin.spring")        // opens @Configuration and @SpringBootApplication classes for Spring's CGLIB proxies
 }
 
+// Mockito's jar, attached to the test JVM as a Java agent (see the Test task below).
+val mockitoAgent = configurations.create("mockitoAgent")
+
 dependencies {
     implementation(projects.orderService.orderDomain)
     implementation(projects.orderService.orderApplication)
@@ -15,6 +18,21 @@ dependencies {
     implementation(libs.springBootStarterDataJpa)    // @EnableJpaRepositories, @EntityScan, Hibernate, HikariCP
     implementation(libs.kotlinReflect)               // required by Spring for Kotlin classes (constructor binding, ...)
     runtimeOnly(libs.postgresql)                     // JDBC driver for spring.datasource
+
+    testImplementation(libs.springBootStarterTest)        // @SpringBootTest, @MockitoSpyBean, JUnit, AssertJ, Mockito
+    testImplementation(libs.mockitoKotlin)                // doAnswer { }.whenever(...)
+    testImplementation(libs.testcontainersPostgresql)     // the PostgreSQL the concurrency tests run against
+    testImplementation(libs.testcontainersJunitJupiter)   // starts and stops the container with the test class
+    testImplementation("com.ilyasse.foodordering:saga")   // SagaStatus of the outbox rows
+    testImplementation("com.ilyasse.foodordering:outbox") // OutboxStatus of the outbox rows
+    mockitoAgent(platform(libs.springBootBom))            // same Mockito version as the test classpath
+    mockitoAgent(libs.mockitoCore) { isTransitive = false }
+}
+
+tasks.test {
+    // Load Mockito as an agent at JVM start instead of letting it attach itself at runtime (see order-application).
+    jvmArgs("-javaagent:${mockitoAgent.asPath}")
+    jvmArgs("-Xshare:off")
 }
 
 // <image><name>${project.groupId}/order.service:${project.version}</name></image>
