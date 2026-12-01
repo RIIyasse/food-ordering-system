@@ -320,7 +320,8 @@ order-service/
 ├── order-application/.../application/
 │   ├── usecase/
 │   │   ├── createorder/               CreateOrderUseCase, CreateOrderService, CreateOrderTransaction
-│   │   └── trackorder/                TrackOrderUseCase, TrackOrderService
+│   │   ├── trackorder/                TrackOrderUseCase, TrackOrderService
+│   │   └── synccustomer/              HandleCustomerEventUseCase, HandleCustomerEventService (ADR-0001)
 │   ├── saga/
 │   │   ├── payment/                   HandlePaymentResponseUseCase, PaymentSagaStep, dto/PaymentResponse
 │   │   ├── restaurantapproval/        HandleRestaurantApprovalResponseUseCase, RestaurantApprovalSagaStep, dto/…
@@ -333,7 +334,7 @@ order-service/
 │   └── port/output/                   persistence/ (…Repository), messaging/ (…Publisher), ai/
 └── adapters/
     ├── order-adapter-rest/            OrderController
-    ├── order-adapter-messaging/       listener/kafka/…KafkaListener, publisher/kafka/…KafkaPublisher, mapper/AvroMapper.kt
+    ├── order-adapter-messaging/       listener/kafka/…KafkaListener (incl. CustomerKafkaListener), publisher/kafka/…KafkaPublisher, mapper/AvroMapper.kt
     ├── order-adapter-persistence/     order/, customer/, restaurant/, outbox/payment/, outbox/restaurantapproval/
     └── order-adapter-ai/              AIOrderNoteInterpreter
 ```

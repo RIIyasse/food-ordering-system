@@ -91,4 +91,13 @@ include(":common:common-application")
 // `implementation("com.ilyasse.foodordering:kafka-producer")`, and Gradle builds them from source.
 includeBuild("infrastructure")
 
-include("customer-service")
+// customer-service: same layout as order-service (domain, application, adapters, bootstrap, bom).
+include(":customer-service")
+include(":customer-service:customer-bom")
+include(":customer-service:customer-domain")
+include(":customer-service:customer-application")
+include(":customer-service:adapters")
+include(":customer-service:adapters:customer-adapter-rest")
+include(":customer-service:adapters:customer-adapter-persistence")
+include(":customer-service:adapters:customer-adapter-messaging")
+include(":customer-service:customer-bootstrap")

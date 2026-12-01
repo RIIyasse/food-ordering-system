@@ -19,9 +19,13 @@ ui-url:  http://localhost:9000
 ```
 4. Run the customer application
 ```
-./gradlew :customer-service:bootRun
+./gradlew :customer-service:customer-bootstrap:bootRun
 url: http://localhost:8184
 ```
+It creates, updates and deletes customers (`POST /customers`, `PUT /customers/{id}`, `DELETE /customers/{id}`) and
+publishes each change to the `customer` topic through an outbox table (`customer.customer_outbox`), sent every second by
+a scheduler. order-service consumes the topic to keep its own `customers` table up to date (see
+[ADR-0001](docs/adr/0001-sync-customer-data.md)).
 5. Run the restaurant application (before the order application: it creates the `restaurant` schema and the
    `order_restaurant_m_view` view the order service reads)
 ```
@@ -48,8 +52,18 @@ The integration tests of the bootstrap modules start their own PostgreSQL with T
 `./gradlew build` (or `test`) when Docker is running, and are skipped otherwise. The local database (step 1) and
 Kafka are not needed.
 ```
-./gradlew :order-service:order-bootstrap:test :payment-service:payment-bootstrap:test :restaurant-service:restaurant-bootstrap:test
+./gradlew :order-service:order-bootstrap:test :payment-service:payment-bootstrap:test :restaurant-service:restaurant-bootstrap:test :customer-service:customer-bootstrap:test
 ```
+
+### Check the customer sync end to end
+With the infrastructure and the four services running:
+```
+curl -i -X POST localhost:8184/customers -H 'Content-Type: application/json' \
+  -d '{"username":"user_3","firstName":"Third","lastName":"User"}'
+```
+Within a couple of seconds the returned `customerId` is in `"order".customers`, and `POST localhost:8181/orders` accepts
+orders for it. After `DELETE localhost:8184/customers/{customerId}`, order-service rejects them again
+("Customer with id ... not found").
 
 
 This project uses [Gradle](https://gradle.org/).
@@ -75,7 +89,10 @@ The `payment-service` module has the same layout: `payment-domain`, `payment-app
 (`payment-adapter-persistence`, `payment-adapter-messaging`), `payment-bootstrap` and `payment-bom`
 (versions in `payment-service/gradle.properties`). `restaurant-service` follows it too: `restaurant-domain`,
 `restaurant-application`, `adapters` (`restaurant-adapter-persistence`, `restaurant-adapter-messaging`),
-`restaurant-bootstrap` and `restaurant-bom` (versions in `restaurant-service/gradle.properties`).
+`restaurant-bootstrap` and `restaurant-bom` (versions in `restaurant-service/gradle.properties`). So does
+`customer-service`: `customer-domain`, `customer-application`, `adapters` (`customer-adapter-rest`,
+`customer-adapter-persistence`, `customer-adapter-messaging`), `customer-bootstrap` and `customer-bom`
+(versions in `customer-service/gradle.properties`).
 The `infrastructure` build holds the modules shared by the services: `kafka` (config data, consumer, producer, Avro model),
 `outbox` and `saga`.
 The services work together through the order saga: see [docs/saga.md](docs/saga.md) for the events they

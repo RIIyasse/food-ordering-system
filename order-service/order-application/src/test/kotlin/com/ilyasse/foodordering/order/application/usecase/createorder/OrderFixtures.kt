@@ -34,7 +34,7 @@ annotation class OrderTestDsl
 fun product(name: String, price: String, id: UUID = UUID.randomUUID()): Product =
     Product(ProductId(id), name, Money(price))
 
-fun customer(id: UUID = UUID.randomUUID()): Customer = Customer(CustomerId(id))
+fun customer(id: UUID = UUID.randomUUID()): Customer = Customer(CustomerId(id), "user", "First", "Last")
 
 /** What the note interpreter would return for notes like "no onions, extra spicy, leave at the door". */
 fun orderPreferences(

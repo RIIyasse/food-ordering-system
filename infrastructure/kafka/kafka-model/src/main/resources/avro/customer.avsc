@@ -2,6 +2,7 @@
   "namespace": "com.ilyasse.foodordering.kafka.order.avro.model",
   "type": "record",
   "name": "CustomerAvroModel",
+  "doc": "The state of a customer after a change, published by customer-service on the customer topic (keyed by the customer id).",
   "fields": [
     {
       "name": "id",
@@ -26,6 +27,23 @@
       "name": "lastName",
       "type": {
         "type": "string"
+      }
+    },
+    {
+      "name": "customerEventType",
+      "doc": "What happened to the customer. A DELETED event still carries the customer's last known values.",
+      "type": {
+        "type": "enum",
+        "name": "CustomerEventType",
+        "symbols": ["CREATED", "UPDATED", "DELETED"]
+      }
+    },
+    {
+      "name": "createdAt",
+      "doc": "When the change was made in customer-service.",
+      "type": {
+        "type": "long",
+        "logicalType": "timestamp-millis"
       }
     }
   ]

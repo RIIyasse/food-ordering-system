@@ -12,6 +12,8 @@ order-service:
   payment-response-topic-name: payment-response
   restaurant-approval-request-topic-name: restaurant-approval-request
   restaurant-approval-response-topic-name: restaurant-approval-response
+  # Published by customer-service: keeps the local customers table up to date (ADR-0001).
+  customer-topic-name: customer
   # Every second, the outbox relays publish the payment and restaurant approval requests still waiting in the outbox tables.
   outbox-scheduler-fixed-rate: 1000
   outbox-scheduler-initial-delay: 1000
@@ -72,7 +74,7 @@ kafka-consumer-config:
   # One consumer group per service and topic: a service restarting never rebalances another service's consumers.
   payment-response-consumer-group-id: order-service-payment-response-consumer
   restaurant-approval-response-consumer-group-id: order-service-restaurant-approval-response-consumer
-  customer-group-id: order-service-customer-consumer
+  customer-consumer-group-id: order-service-customer-consumer
   auto-offset-reset: earliest
   specific-avro-reader-key: specific.avro.reader
   specific-avro-reader: true

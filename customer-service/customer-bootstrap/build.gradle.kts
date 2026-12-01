@@ -1,0 +1,48 @@
+plugins {
+    id("buildlogic.convention.kotlin-module")
+    alias(libs.plugins.springBoot) // spring-boot-maven-plugin: bootJar, bootRun, bootBuildImage
+    kotlin("plugin.spring")        // opens @Configuration and @SpringBootApplication classes for Spring's CGLIB proxies
+}
+
+// Mockito's jar, attached to the test JVM as a Java agent (see the Test task below).
+val mockitoAgent = configurations.create("mockitoAgent")
+
+dependencies {
+    implementation(projects.customerService.customerDomain)
+    implementation(projects.customerService.customerApplication)
+    implementation(projects.customerService.adapters.customerAdapterRest)
+    implementation(projects.customerService.adapters.customerAdapterPersistence)
+    implementation(projects.customerService.adapters.customerAdapterMessaging)
+    implementation("com.ilyasse.foodordering:kafka-config-data") // KafkaConfigData, KafkaProducerConfigData
+    implementation(libs.springBootStarterWeb)        // REST controllers (Spring MVC, embedded Tomcat, Jackson)
+    implementation(libs.springBootStarterDataJpa)    // @EnableJpaRepositories, @EntityScan, Hibernate, HikariCP
+    implementation(libs.kotlinReflect)               // required by Spring for Kotlin classes (constructor binding, ...)
+    runtimeOnly(libs.postgresql)                     // JDBC driver for spring.datasource
+
+    testImplementation(libs.springBootStarterTest)        // @SpringBootTest, @MockitoBean, @MockitoSpyBean, JUnit, AssertJ
+    testImplementation(libs.mockitoKotlin)                // doThrow().whenever(...)
+    testImplementation(libs.testcontainersPostgresql)     // the PostgreSQL the integration tests run against
+    testImplementation(libs.testcontainersJunitJupiter)   // starts and stops the container with the test class
+    testImplementation("com.ilyasse.foodordering:outbox") // OutboxStatus of the outbox rows
+    testImplementation(libs.springBootStarterValidation)  // ConstraintViolationException of an invalid command
+    mockitoAgent(platform(libs.springBootBom))            // same Mockito version as the test classpath
+    mockitoAgent(libs.mockitoCore) { isTransitive = false }
+}
+
+// The integration tests start their own PostgreSQL with Testcontainers; they are skipped when Docker is not running.
+tasks.test {
+    // Load Mockito as an agent at JVM start instead of letting it attach itself at runtime (see order-application).
+    jvmArgs("-javaagent:${mockitoAgent.asPath}")
+    jvmArgs("-Xshare:off")
+}
+
+// Builds the image with Cloud Native Buildpacks (no Dockerfile), like the Maven build-image goal. Needs a running Docker daemon.
+tasks.bootBuildImage {
+    imageName = "${project.group}/customer.service:${project.version}"
+}
+
+// Maven's install is Gradle's publishToMavenLocal: running it also builds the image.
+// `build` stays Docker-free; build the image alone with `./gradlew :customer-service:customer-bootstrap:bootBuildImage`.
+tasks.named("publishToMavenLocal") {
+    dependsOn(tasks.bootBuildImage)
+}

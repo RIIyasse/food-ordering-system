@@ -7,7 +7,7 @@ The work needed to implement it lives in a plan with the same number in [`../pla
 
 | ADR | Decision | Status | Services | Plan |
 |---|---|---|---|---|
-| [ADR-0001](0001-sync-customer-data.md) | Replicate customer data from customer-service to order-service through Kafka events | proposed | customer-service, order-service | [PLAN-0001](../plans/0001-sync-customer-data.md) — todo |
+| [ADR-0001](0001-sync-customer-data.md) | Replicate customer data from customer-service to order-service through Kafka events | accepted | customer-service, order-service | [PLAN-0001](../plans/0001-sync-customer-data.md) — in-progress |
 | [ADR-0002](0002-order-status-history.md) | Record every status change of an order in an order history table owned by order-service | proposed | order-service | [PLAN-0002](../plans/0002-order-status-history.md) — todo |
 
 ## Conventions

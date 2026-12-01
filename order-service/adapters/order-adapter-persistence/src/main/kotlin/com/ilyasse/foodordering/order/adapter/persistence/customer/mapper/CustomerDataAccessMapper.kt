@@ -9,5 +9,10 @@ import org.springframework.stereotype.Component
 class CustomerDataAccessMapper {
 
     fun customerEntityToCustomer(customerEntity: CustomerEntity): Customer =
-        Customer(CustomerId(customerEntity.id))
+        Customer(
+            id = CustomerId(customerEntity.id),
+            username = customerEntity.username,
+            firstName = customerEntity.firstName,
+            lastName = customerEntity.lastName,
+        )
 }

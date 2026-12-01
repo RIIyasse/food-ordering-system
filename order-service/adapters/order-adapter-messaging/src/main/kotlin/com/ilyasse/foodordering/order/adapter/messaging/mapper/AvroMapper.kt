@@ -2,6 +2,7 @@ package com.ilyasse.foodordering.order.adapter.messaging.mapper
 
 import com.ilyasse.foodordering.common.domain.valueobject.OrderApprovalStatus
 import com.ilyasse.foodordering.common.domain.valueobject.PaymentStatus
+import com.ilyasse.foodordering.kafka.order.avro.model.CustomerAvroModel
 import com.ilyasse.foodordering.kafka.order.avro.model.PaymentOrderStatus
 import com.ilyasse.foodordering.kafka.order.avro.model.PaymentRequestAvroModel
 import com.ilyasse.foodordering.kafka.order.avro.model.PaymentResponseAvroModel
@@ -13,6 +14,7 @@ import com.ilyasse.foodordering.order.application.outbox.payment.PaymentRequestP
 import com.ilyasse.foodordering.order.application.outbox.restaurantapproval.RestaurantApprovalRequestPayload
 import com.ilyasse.foodordering.order.application.saga.payment.dto.PaymentResponse
 import com.ilyasse.foodordering.order.application.saga.restaurantapproval.dto.RestaurantApprovalResponse
+import com.ilyasse.foodordering.order.application.usecase.synccustomer.dto.CustomerSnapshot
 import java.util.UUID
 import kotlin.time.toKotlinInstant
 
@@ -64,4 +66,12 @@ fun RestaurantApprovalResponseAvroModel.toRestaurantApprovalResponse(): Restaura
         createdAt = createdAt.toKotlinInstant(),
         orderApprovalStatus = OrderApprovalStatus.valueOf(orderApprovalStatus.name),
         failureMessages = failureMessages.toMutableList(),
+    )
+
+fun CustomerAvroModel.toCustomerSnapshot(): CustomerSnapshot =
+    CustomerSnapshot(
+        customerId = id,
+        username = username,
+        firstName = firstName,
+        lastName = lastName,
     )

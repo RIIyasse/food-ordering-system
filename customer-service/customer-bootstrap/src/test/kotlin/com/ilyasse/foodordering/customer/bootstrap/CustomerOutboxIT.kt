@@ -1,0 +1,184 @@
+package com.ilyasse.foodordering.customer.bootstrap
+
+import com.ilyasse.foodordering.customer.application.outbox.CustomerEventType
+import com.ilyasse.foodordering.customer.application.outbox.CustomerOutbox
+import com.ilyasse.foodordering.customer.application.outbox.CustomerOutboxRelay
+import com.ilyasse.foodordering.customer.application.port.output.messaging.CustomerEventPublisher
+import com.ilyasse.foodordering.customer.application.port.output.persistence.CustomerOutboxRepository
+import com.ilyasse.foodordering.customer.application.usecase.createcustomer.CreateCustomerUseCase
+import com.ilyasse.foodordering.customer.application.usecase.createcustomer.dto.CreateCustomerCommand
+import com.ilyasse.foodordering.customer.application.usecase.deletecustomer.DeleteCustomerUseCase
+import com.ilyasse.foodordering.customer.application.usecase.deletecustomer.dto.DeleteCustomerCommand
+import com.ilyasse.foodordering.customer.application.usecase.updatecustomer.UpdateCustomerUseCase
+import com.ilyasse.foodordering.customer.application.usecase.updatecustomer.dto.UpdateCustomerCommand
+import com.ilyasse.foodordering.outbox.OutboxStatus
+import jakarta.validation.ConstraintViolationException
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Nested
+import org.junit.jupiter.api.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.doAnswer
+import org.mockito.kotlin.doThrow
+import org.mockito.kotlin.whenever
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.dao.DataAccessResourceFailureException
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
+import org.springframework.test.context.bean.override.mockito.MockitoBean
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+import org.testcontainers.junit.jupiter.Container
+import org.testcontainers.junit.jupiter.Testcontainers
+import org.testcontainers.postgresql.PostgreSQLContainer
+import java.util.UUID
+
+/**
+ * The customer use cases on a real PostgreSQL: every change to a customer and the outbox row announcing it are
+ * committed together, or not at all (ADR-0001, rule 2: never "save then send").
+ *
+ * Kafka is not involved: the outbox relay does not run on its own and the publisher is a mock.
+ */
+@SpringBootTest(
+    properties = [
+        "customer-service.outbox-scheduler-initial-delay=3600000",
+        "spring.jpa.show-sql=false",
+    ]
+)
+@Testcontainers(disabledWithoutDocker = true)
+@DisplayName("Customer changes and their outbox rows")
+class CustomerOutboxIT {
+
+    @Autowired
+    private lateinit var createCustomerUseCase: CreateCustomerUseCase
+
+    @Autowired
+    private lateinit var updateCustomerUseCase: UpdateCustomerUseCase
+
+    @Autowired
+    private lateinit var deleteCustomerUseCase: DeleteCustomerUseCase
+
+    @Autowired
+    private lateinit var customerOutbox: CustomerOutbox
+
+    @Autowired
+    private lateinit var customerOutboxRelay: CustomerOutboxRelay
+
+    @Autowired
+    private lateinit var jdbcClient: JdbcClient
+
+    // A spy, so a test can make the outbox write fail after the customer was written.
+    @MockitoSpyBean
+    private lateinit var customerOutboxRepository: CustomerOutboxRepository
+
+    // Stands in for the Kafka publisher.
+    @MockitoBean
+    private lateinit var customerEventPublisher: CustomerEventPublisher
+
+    @Nested
+    @DisplayName("Committed together")
+    inner class CommittedTogether {
+
+        @Test
+        fun `creating, updating then deleting a customer leaves one outbox row per change, in order`() {
+            val customerId = createCustomerUseCase.createCustomer(CreateCustomerCommand(username(), "First", "Last")).customerId
+            updateCustomerUseCase.updateCustomer(UpdateCustomerCommand(customerId, "renamed_${customerId}", "First", "Last"))
+            deleteCustomerUseCase.deleteCustomer(DeleteCustomerCommand(customerId))
+
+            assertThat(customerExists(customerId)).isFalse()
+            val events = customerOutbox.findByOutboxStatus(OutboxStatus.STARTED).filter { it.payload.customerId == customerId }
+            assertThat(events.map { it.payload.eventType })
+                .containsExactly(CustomerEventType.CREATED, CustomerEventType.UPDATED, CustomerEventType.DELETED)
+            assertThat(events.last().payload.username).isEqualTo("renamed_${customerId}")
+        }
+
+        @Test
+        fun `the relay marks a row COMPLETED once the message bus acknowledged it`() {
+            val customerId = createCustomerUseCase.createCustomer(CreateCustomerCommand(username(), "First", "Last")).customerId
+            doAnswer {
+                @Suppress("UNCHECKED_CAST")
+                (it.arguments[1] as (Any, OutboxStatus) -> Unit)(it.arguments[0], OutboxStatus.COMPLETED)
+            }.whenever(customerEventPublisher).publish(any(), any())
+
+            customerOutboxRelay.processOutboxMessage()
+
+            assertThat(outboxStatuses(customerId)).containsExactly(OutboxStatus.COMPLETED)
+        }
+    }
+
+    @Nested
+    @DisplayName("Rolled back together")
+    inner class RolledBackTogether {
+
+        @Test
+        fun `a customer whose outbox row cannot be written is not created`() {
+            val username = username()
+            doThrow(DataAccessResourceFailureException("outbox down")).whenever(customerOutboxRepository).save(any())
+
+            assertThatThrownBy { createCustomerUseCase.createCustomer(CreateCustomerCommand(username, "First", "Last")) }
+                .isInstanceOf(DataAccessResourceFailureException::class.java)
+
+            assertThat(customerIdsWithUsername(username)).isEmpty()
+        }
+
+        @Test
+        fun `a customer whose outbox row cannot be written is not deleted`() {
+            val customerId = createCustomerUseCase.createCustomer(CreateCustomerCommand(username(), "First", "Last")).customerId
+            doThrow(DataAccessResourceFailureException("outbox down")).whenever(customerOutboxRepository).save(any())
+
+            assertThatThrownBy { deleteCustomerUseCase.deleteCustomer(DeleteCustomerCommand(customerId)) }
+                .isInstanceOf(DataAccessResourceFailureException::class.java)
+
+            assertThat(customerExists(customerId)).isTrue()
+            assertThat(outboxStatuses(customerId)).containsExactly(OutboxStatus.STARTED) // only the CREATED row
+        }
+
+        @Test
+        fun `an invalid command writes nothing`() {
+            val firstName = "First_${UUID.randomUUID()}"
+
+            assertThatThrownBy { createCustomerUseCase.createCustomer(CreateCustomerCommand("", firstName, "Last")) }
+                .isInstanceOf(ConstraintViolationException::class.java)
+
+            assertThat(
+                jdbcClient.sql("SELECT count(*) FROM customer.customers WHERE first_name = ?").param(firstName)
+                    .query(Int::class.java).single()
+            ).isZero()
+        }
+    }
+
+    private fun username() = "user_${UUID.randomUUID()}"
+
+    private fun customerExists(customerId: UUID): Boolean =
+        jdbcClient.sql("SELECT count(*) FROM customer.customers WHERE id = ?").param(customerId)
+            .query(Int::class.java).single() == 1
+
+    private fun customerIdsWithUsername(username: String): List<UUID> =
+        jdbcClient.sql("SELECT id FROM customer.customers WHERE username = ?").param(username)
+            .query(UUID::class.java).list().filterNotNull()
+
+    private fun outboxStatuses(customerId: UUID): List<OutboxStatus> =
+        jdbcClient.sql("SELECT outbox_status FROM customer.customer_outbox WHERE payload ->> 'customerId' = ? ORDER BY created_at")
+            .param(customerId.toString())
+            .query { row, _ -> OutboxStatus.valueOf(row.getString("outbox_status")) }
+            .list()
+
+    companion object {
+        @Container
+        @JvmStatic
+        val postgres: PostgreSQLContainer = PostgreSQLContainer("postgres:18-alpine")
+            // Same connection settings as application.yml: the customer schema, and the enum columns bound as text.
+            .withUrlParam("currentSchema", "customer")
+            .withUrlParam("stringtype", "unspecified")
+
+        @DynamicPropertySource
+        @JvmStatic
+        fun datasource(registry: DynamicPropertyRegistry) {
+            registry.add("spring.datasource.url", postgres::getJdbcUrl)
+            registry.add("spring.datasource.username", postgres::getUsername)
+            registry.add("spring.datasource.password", postgres::getPassword)
+        }
+    }
+}

@@ -1,11 +1,11 @@
 ---
 id: ADR-0001
 title: Replicate customer data from customer-service to order-service through Kafka events
-status: proposed
+status: accepted
 services: [customer-service, order-service]
 plan: ../plans/0001-sync-customer-data.md
 created: 2026-11-26
-updated: 2026-11-26
+updated: 2026-12-01
 supersedes: —
 superseded-by: —
 ---

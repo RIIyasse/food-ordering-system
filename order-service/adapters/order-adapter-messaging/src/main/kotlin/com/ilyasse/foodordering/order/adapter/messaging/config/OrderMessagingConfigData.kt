@@ -16,4 +16,5 @@ data class OrderMessagingConfigData(
     val paymentResponseTopicName: String,
     val restaurantApprovalRequestTopicName: String,
     val restaurantApprovalResponseTopicName: String,
+    val customerTopicName: String,
 )
