@@ -1,9 +1,9 @@
 package com.ilyasse.foodordering.customer.adapter.rest
 
 import com.ilyasse.foodordering.application.log.Loggable
+import com.ilyasse.foodordering.common.domain.result.fold
 import com.ilyasse.foodordering.customer.application.usecase.createcustomer.CreateCustomerUseCase
 import com.ilyasse.foodordering.customer.application.usecase.createcustomer.dto.CreateCustomerCommand
-import com.ilyasse.foodordering.customer.application.usecase.createcustomer.dto.CreateCustomerResponse
 import com.ilyasse.foodordering.customer.application.usecase.deletecustomer.DeleteCustomerUseCase
 import com.ilyasse.foodordering.customer.application.usecase.deletecustomer.dto.DeleteCustomerCommand
 import com.ilyasse.foodordering.customer.application.usecase.updatecustomer.UpdateCustomerUseCase
@@ -19,6 +19,10 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
 
+/**
+ * The use cases return a Result instead of throwing: each endpoint turns it into its success response, or into the
+ * error's status and message (see CustomerErrorResponse.kt).
+ */
 @RestController
 @RequestMapping("/customers")
 class CustomerController(
@@ -28,26 +32,27 @@ class CustomerController(
 ) : Loggable {
 
     @PostMapping
-    fun createCustomer(@RequestBody createCustomerCommand: CreateCustomerCommand): ResponseEntity<CreateCustomerResponse> {
+    fun createCustomer(@RequestBody createCustomerCommand: CreateCustomerCommand): ResponseEntity<*> {
         logger.info("Creating customer with username: {}", createCustomerCommand.username)
-        val createCustomerResponse = createCustomerUseCase.createCustomer(createCustomerCommand)
-        return ResponseEntity.status(HttpStatus.CREATED).body(createCustomerResponse)
+        return createCustomerUseCase.createCustomer(createCustomerCommand).fold(
+            onOk = { ResponseEntity.status(HttpStatus.CREATED).body(it) },
+            onErr = { it.toResponseEntity() },
+        )
     }
 
     @PutMapping("/{customerId}")
-    fun updateCustomer(@PathVariable customerId: UUID, @RequestBody request: UpdateCustomerRequest): ResponseEntity<Unit> {
+    fun updateCustomer(@PathVariable customerId: UUID, @RequestBody request: UpdateCustomerRequest): ResponseEntity<*> {
         logger.info("Updating customer with id: {}", customerId)
-        updateCustomerUseCase.updateCustomer(
-            UpdateCustomerCommand(customerId, request.username, request.firstName, request.lastName)
-        )
-        return ResponseEntity.noContent().build()
+        return updateCustomerUseCase
+            .updateCustomer(UpdateCustomerCommand(customerId, request.username, request.firstName, request.lastName))
+            .fold(onOk = { ResponseEntity.noContent().build<Unit>() }, onErr = { it.toResponseEntity() })
     }
 
     @DeleteMapping("/{customerId}")
-    fun deleteCustomer(@PathVariable customerId: UUID): ResponseEntity<Unit> {
+    fun deleteCustomer(@PathVariable customerId: UUID): ResponseEntity<*> {
         logger.info("Deleting customer with id: {}", customerId)
-        deleteCustomerUseCase.deleteCustomer(DeleteCustomerCommand(customerId))
-        return ResponseEntity.noContent().build()
+        return deleteCustomerUseCase.deleteCustomer(DeleteCustomerCommand(customerId))
+            .fold(onOk = { ResponseEntity.noContent().build<Unit>() }, onErr = { it.toResponseEntity() })
     }
 
     /** Body of the update request: the id comes from the path. */

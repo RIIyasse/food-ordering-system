@@ -1,10 +1,11 @@
 package com.ilyasse.foodordering.customer.application.usecase.deletecustomer
 
+import com.ilyasse.foodordering.common.domain.result.Result
 import com.ilyasse.foodordering.common.domain.valueobject.CustomerId
+import com.ilyasse.foodordering.customer.application.error.CustomerError
 import com.ilyasse.foodordering.customer.application.outbox.CustomerOutbox
 import com.ilyasse.foodordering.customer.application.port.output.persistence.CustomerRepository
 import com.ilyasse.foodordering.customer.application.usecase.deletecustomer.dto.DeleteCustomerCommand
-import com.ilyasse.foodordering.customer.domain.exception.CustomerNotFoundException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -19,13 +20,18 @@ internal class DeleteCustomerService(
     private val logger = LoggerFactory.getLogger(javaClass)
 
     @Transactional
-    override fun deleteCustomer(deleteCustomerCommand: DeleteCustomerCommand) {
+    override fun deleteCustomer(deleteCustomerCommand: DeleteCustomerCommand): Result<Unit, CustomerError> {
         val customerId = CustomerId(deleteCustomerCommand.customerId)
-        val customer = customerRepository.findById(customerId)
-            ?: throw CustomerNotFoundException("Customer with id ${customerId.value} not found")
+        val customer = customerRepository.findById(customerId) ?: return customerNotFound(customerId)
         val customerDeletedEvent = customer.delete()
         customerRepository.delete(customerId)
         customerOutbox.addEvent(customerDeletedEvent)
         logger.info("Customer with id {} is deleted", customerId.value)
+        return Result.Ok(Unit)
+    }
+
+    private fun customerNotFound(customerId: CustomerId): Result<Nothing, CustomerError> {
+        logger.warn("Customer with id {} not found, nothing to delete", customerId.value)
+        return Result.Err(CustomerError.CustomerNotFound(customerId.value))
     }
 }

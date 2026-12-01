@@ -1,6 +1,8 @@
 package com.ilyasse.foodordering.customer.application.usecase
 
+import com.ilyasse.foodordering.common.domain.result.Result
 import com.ilyasse.foodordering.common.domain.valueobject.CustomerId
+import com.ilyasse.foodordering.customer.application.error.CustomerError
 import com.ilyasse.foodordering.customer.application.outbox.CustomerEventType
 import com.ilyasse.foodordering.customer.application.outbox.CustomerOutbox
 import com.ilyasse.foodordering.customer.application.outbox.CustomerOutboxMessage
@@ -14,7 +16,6 @@ import com.ilyasse.foodordering.customer.application.usecase.updatecustomer.Upda
 import com.ilyasse.foodordering.customer.application.usecase.updatecustomer.dto.UpdateCustomerCommand
 import com.ilyasse.foodordering.customer.domain.entity.Customer
 import com.ilyasse.foodordering.customer.domain.exception.CustomerDomainException
-import com.ilyasse.foodordering.customer.domain.exception.CustomerNotFoundException
 import com.ilyasse.foodordering.outbox.OutboxStatus
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -52,7 +53,8 @@ class CustomerUseCasesTest {
 
     @Test
     fun `creating a customer saves it and a STARTED CREATED outbox message with its values`() {
-        val response = createCustomerService.createCustomer(CreateCustomerCommand("new_user", "New", "User"))
+        val response = (createCustomerService.createCustomer(CreateCustomerCommand("new_user", "New", "User"))
+            as Result.Ok).value
 
         val saved = argumentCaptor<Customer>().apply { verify(customerRepository).save(capture()) }.firstValue
         assertThat(saved.id.value).isEqualTo(response.customerId)
@@ -75,7 +77,9 @@ class CustomerUseCasesTest {
 
     @Test
     fun `updating a customer saves the new names and an UPDATED outbox message`() {
-        updateCustomerService.updateCustomer(UpdateCustomerCommand(existing.id.value, "renamed", "First", "User"))
+        val result = updateCustomerService.updateCustomer(UpdateCustomerCommand(existing.id.value, "renamed", "First", "User"))
+
+        assertThat(result).isEqualTo(Result.Ok(Unit))
 
         verify(customerRepository).save(existing)
         assertThat(existing.username).isEqualTo("renamed")
@@ -86,7 +90,9 @@ class CustomerUseCasesTest {
 
     @Test
     fun `deleting a customer removes it and announces it with its last values`() {
-        deleteCustomerService.deleteCustomer(DeleteCustomerCommand(existing.id.value))
+        val result = deleteCustomerService.deleteCustomer(DeleteCustomerCommand(existing.id.value))
+
+        assertThat(result).isEqualTo(Result.Ok(Unit))
 
         verify(customerRepository).delete(existing.id)
         val payload = savedOutboxMessage().payload
@@ -96,16 +102,23 @@ class CustomerUseCasesTest {
     }
 
     @Test
-    fun `updating or deleting an unknown customer fails and announces nothing`() {
+    fun `updating or deleting an unknown customer returns CustomerNotFound and announces nothing`() {
         val unknownId = UUID.randomUUID()
+        val notFound = Result.Err(CustomerError.CustomerNotFound(unknownId))
 
-        assertThatThrownBy { updateCustomerService.updateCustomer(UpdateCustomerCommand(unknownId, "a", "b", "c")) }
-            .isInstanceOf(CustomerNotFoundException::class.java)
-        assertThatThrownBy { deleteCustomerService.deleteCustomer(DeleteCustomerCommand(unknownId)) }
-            .isInstanceOf(CustomerNotFoundException::class.java)
+        assertThat(updateCustomerService.updateCustomer(UpdateCustomerCommand(unknownId, "a", "b", "c"))).isEqualTo(notFound)
+        assertThat(deleteCustomerService.deleteCustomer(DeleteCustomerCommand(unknownId))).isEqualTo(notFound)
 
         verify(customerRepository, never()).delete(any())
         verify(customerOutboxRepository, never()).save(any())
+    }
+
+    @Test
+    fun `a technical failure is still thrown, for the controller advice`() {
+        whenever(customerRepository.save(any())).thenThrow(IllegalStateException("bug"))
+
+        assertThatThrownBy { createCustomerService.createCustomer(CreateCustomerCommand("new_user", "New", "User")) }
+            .isInstanceOf(IllegalStateException::class.java)
     }
 
     private fun savedOutboxMessage(): CustomerOutboxMessage =

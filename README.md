@@ -26,6 +26,8 @@ It creates, updates and deletes customers (`POST /customers`, `PUT /customers/{i
 publishes each change to the `customer` topic through an outbox table (`customer.customer_outbox`), sent every second by
 a scheduler. order-service consumes the topic to keep its own `customers` table up to date (see
 [ADR-0001](docs/adr/0001-sync-customer-data.md)).
+Its use cases return a `Result` (`Ok` or `Err`) for the expected failures: an unknown customer answers `404 Not Found`.
+Technical failures (the database down, ...) are still exceptions, for the controller advice.
 5. Run the restaurant application (before the order application: it creates the `restaurant` schema and the
    `order_restaurant_m_view` view the order service reads)
 ```

@@ -1,10 +1,11 @@
 package com.ilyasse.foodordering.customer.application.usecase.updatecustomer
 
+import com.ilyasse.foodordering.common.domain.result.Result
 import com.ilyasse.foodordering.common.domain.valueobject.CustomerId
+import com.ilyasse.foodordering.customer.application.error.CustomerError
 import com.ilyasse.foodordering.customer.application.outbox.CustomerOutbox
 import com.ilyasse.foodordering.customer.application.port.output.persistence.CustomerRepository
 import com.ilyasse.foodordering.customer.application.usecase.updatecustomer.dto.UpdateCustomerCommand
-import com.ilyasse.foodordering.customer.domain.exception.CustomerNotFoundException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -21,13 +22,18 @@ internal class UpdateCustomerService(
     private val logger = LoggerFactory.getLogger(javaClass)
 
     @Transactional
-    override fun updateCustomer(updateCustomerCommand: UpdateCustomerCommand) {
+    override fun updateCustomer(updateCustomerCommand: UpdateCustomerCommand): Result<Unit, CustomerError> {
         val customerId = CustomerId(updateCustomerCommand.customerId)
-        val customer = customerRepository.findById(customerId)
-            ?: throw CustomerNotFoundException("Customer with id ${customerId.value} not found")
+        val customer = customerRepository.findById(customerId) ?: return customerNotFound(customerId)
         val customerUpdatedEvent = with(updateCustomerCommand) { customer.update(username, firstName, lastName) }
         customerRepository.save(customer)
         customerOutbox.addEvent(customerUpdatedEvent)
         logger.info("Customer with id {} is updated", customerId.value)
+        return Result.Ok(Unit)
+    }
+
+    private fun customerNotFound(customerId: CustomerId): Result<Nothing, CustomerError> {
+        logger.warn("Customer with id {} not found, nothing to update", customerId.value)
+        return Result.Err(CustomerError.CustomerNotFound(customerId.value))
     }
 }

@@ -1,5 +1,7 @@
 package com.ilyasse.foodordering.customer.bootstrap
 
+import com.ilyasse.foodordering.common.domain.result.Result
+import com.ilyasse.foodordering.customer.application.error.CustomerError
 import com.ilyasse.foodordering.customer.application.outbox.CustomerEventType
 import com.ilyasse.foodordering.customer.application.outbox.CustomerOutbox
 import com.ilyasse.foodordering.customer.application.outbox.CustomerOutboxRelay
@@ -83,7 +85,7 @@ class CustomerOutboxIT {
 
         @Test
         fun `creating, updating then deleting a customer leaves one outbox row per change, in order`() {
-            val customerId = createCustomerUseCase.createCustomer(CreateCustomerCommand(username(), "First", "Last")).customerId
+            val customerId = createCustomer()
             updateCustomerUseCase.updateCustomer(UpdateCustomerCommand(customerId, "renamed_${customerId}", "First", "Last"))
             deleteCustomerUseCase.deleteCustomer(DeleteCustomerCommand(customerId))
 
@@ -96,7 +98,7 @@ class CustomerOutboxIT {
 
         @Test
         fun `the relay marks a row COMPLETED once the message bus acknowledged it`() {
-            val customerId = createCustomerUseCase.createCustomer(CreateCustomerCommand(username(), "First", "Last")).customerId
+            val customerId = createCustomer()
             doAnswer {
                 @Suppress("UNCHECKED_CAST")
                 (it.arguments[1] as (Any, OutboxStatus) -> Unit)(it.arguments[0], OutboxStatus.COMPLETED)
@@ -105,6 +107,24 @@ class CustomerOutboxIT {
             customerOutboxRelay.processOutboxMessage()
 
             assertThat(outboxStatuses(customerId)).containsExactly(OutboxStatus.COMPLETED)
+        }
+    }
+
+    @Nested
+    @DisplayName("Expected failures, returned as errors")
+    inner class ExpectedFailures {
+
+        @Test
+        fun `updating or deleting an unknown customer returns CustomerNotFound and writes nothing`() {
+            val unknownId = UUID.randomUUID()
+            val notFound = Result.Err(CustomerError.CustomerNotFound(unknownId))
+
+            assertThat(updateCustomerUseCase.updateCustomer(UpdateCustomerCommand(unknownId, username(), "First", "Last")))
+                .isEqualTo(notFound)
+            assertThat(deleteCustomerUseCase.deleteCustomer(DeleteCustomerCommand(unknownId))).isEqualTo(notFound)
+
+            assertThat(customerExists(unknownId)).isFalse()
+            assertThat(outboxStatuses(unknownId)).isEmpty()
         }
     }
 
@@ -125,7 +145,7 @@ class CustomerOutboxIT {
 
         @Test
         fun `a customer whose outbox row cannot be written is not deleted`() {
-            val customerId = createCustomerUseCase.createCustomer(CreateCustomerCommand(username(), "First", "Last")).customerId
+            val customerId = createCustomer()
             doThrow(DataAccessResourceFailureException("outbox down")).whenever(customerOutboxRepository).save(any())
 
             assertThatThrownBy { deleteCustomerUseCase.deleteCustomer(DeleteCustomerCommand(customerId)) }
@@ -150,6 +170,9 @@ class CustomerOutboxIT {
     }
 
     private fun username() = "user_${UUID.randomUUID()}"
+
+    private fun createCustomer(): UUID =
+        (createCustomerUseCase.createCustomer(CreateCustomerCommand(username(), "First", "Last")) as Result.Ok).value.customerId
 
     private fun customerExists(customerId: UUID): Boolean =
         jdbcClient.sql("SELECT count(*) FROM customer.customers WHERE id = ?").param(customerId)

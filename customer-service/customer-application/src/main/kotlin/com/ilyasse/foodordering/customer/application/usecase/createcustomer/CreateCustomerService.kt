@@ -1,6 +1,8 @@
 package com.ilyasse.foodordering.customer.application.usecase.createcustomer
 
+import com.ilyasse.foodordering.common.domain.result.Result
 import com.ilyasse.foodordering.common.domain.valueobject.CustomerId
+import com.ilyasse.foodordering.customer.application.error.CustomerError
 import com.ilyasse.foodordering.customer.application.outbox.CustomerOutbox
 import com.ilyasse.foodordering.customer.application.port.output.persistence.CustomerRepository
 import com.ilyasse.foodordering.customer.application.usecase.createcustomer.dto.CreateCustomerCommand
@@ -22,7 +24,7 @@ internal class CreateCustomerService(
     private val logger = LoggerFactory.getLogger(javaClass)
 
     @Transactional
-    override fun createCustomer(createCustomerCommand: CreateCustomerCommand): CreateCustomerResponse {
+    override fun createCustomer(createCustomerCommand: CreateCustomerCommand): Result<CreateCustomerResponse, CustomerError> {
         val customer = Customer(
             id = CustomerId.new(),
             username = createCustomerCommand.username,
@@ -33,6 +35,6 @@ internal class CreateCustomerService(
         customerRepository.save(customer)
         customerOutbox.addEvent(customerCreatedEvent)
         logger.info("Customer is created with id {}", customer.id.value)
-        return CreateCustomerResponse(customer.id.value, "Customer created successfully")
+        return Result.Ok(CreateCustomerResponse(customer.id.value, "Customer created successfully"))
     }
 }
