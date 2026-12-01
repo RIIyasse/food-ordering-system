@@ -9,6 +9,7 @@ import com.ilyasse.foodordering.kafka.producer.service.KafkaProducer
 import com.ilyasse.foodordering.kafka.producer.whenComplete
 import com.ilyasse.foodordering.outbox.OutboxStatus
 import org.slf4j.LoggerFactory
+import org.springframework.kafka.support.SendResult
 import org.springframework.stereotype.Component
 
 /**
@@ -35,20 +36,36 @@ class CustomerEventKafkaPublisher(
         try {
             val record = customerOutboxMessage.payload.toAvro()
             kafkaProducer.send(topicName, customerId.toString(), record).whenComplete(
-                onSuccess = { result ->
-                    val metadata = result.recordMetadata
-                    logger.info("{} event of customer id: {} sent to topic: {} partition: {} offset: {}",
-                        record.customerEventType, customerId, metadata.topic(), metadata.partition(), metadata.offset())
-                    outboxCallback(customerOutboxMessage, OutboxStatus.COMPLETED)
-                },
-                onFailure = { throwable ->
-                    logger.error("Error while sending {} event of customer id: {} to topic: {}",
-                        record.customerEventType, customerId, topicName, throwable)
-                    outboxCallback(customerOutboxMessage, OutboxStatus.FAILED)
-                },
+                onSuccess = { result -> onSendSuccess(result, customerOutboxMessage, outboxCallback) },
+                onFailure = { throwable -> onSendFailure(throwable, topicName, customerOutboxMessage, outboxCallback) },
             )
         } catch (e: Exception) {
             logger.error("Could not send the event of customer id: {} to topic: {}", customerId, topicName, e)
         }
+    }
+
+    /** Kafka acknowledged the record: the outbox message is COMPLETED. */
+    private fun onSendSuccess(
+        result: SendResult<String, CustomerAvroModel>,
+        customerOutboxMessage: CustomerOutboxMessage,
+        outboxCallback: (CustomerOutboxMessage, OutboxStatus) -> Unit,
+    ) {
+        val metadata = result.recordMetadata
+        logger.info("{} event of customer id: {} sent to topic: {} partition: {} offset: {}",
+            customerOutboxMessage.payload.eventType, customerOutboxMessage.payload.customerId,
+            metadata.topic(), metadata.partition(), metadata.offset())
+        outboxCallback(customerOutboxMessage, OutboxStatus.COMPLETED)
+    }
+
+    /** Kafka did not acknowledge the record: the outbox message is FAILED. */
+    private fun onSendFailure(
+        throwable: Throwable,
+        topicName: String,
+        customerOutboxMessage: CustomerOutboxMessage,
+        outboxCallback: (CustomerOutboxMessage, OutboxStatus) -> Unit,
+    ) {
+        logger.error("Error while sending {} event of customer id: {} to topic: {}",
+            customerOutboxMessage.payload.eventType, customerOutboxMessage.payload.customerId, topicName, throwable)
+        outboxCallback(customerOutboxMessage, OutboxStatus.FAILED)
     }
 }
