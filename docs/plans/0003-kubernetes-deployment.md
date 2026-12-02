@@ -4,7 +4,7 @@ title: Run the services on local Kubernetes (kind), then deploy them to GKE
 implements: ../adr/0003-kubernetes-deployment.md
 status: todo
 created: 2026-12-01
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 # PLAN-0003: Run the services on local Kubernetes, then on GKE
@@ -18,14 +18,54 @@ Order: phase 0 (tasks 1–3), phase 1, then task 4 of phase 0, phases 2 and 3, p
 ### Phase 0: make the services safe to restart (all services)
 
 #### 1. Flyway instead of `spring.sql.init`
-- [ ] Add Flyway to each bootstrap module.
-- [ ] Turn each `init-schema.sql` into `V1__init.sql`, without the `DROP SCHEMA` / `DROP TYPE` lines.
-- [ ] Move the sample data (`init-data.sql`, `init-customer-data.sql`) to a migration location only the local
-      overlay enables (e.g. `classpath:db/sample-data`).
-- [ ] `spring.jpa.hibernate.ddl-auto: validate`; remove `spring.sql.init`.
-- [ ] restaurant-service's migration creates the `order_restaurant_m_view` view and grants order-service's user
-      `SELECT` on it.
-- [ ] Integration tests still pass on Testcontainers (they now run the migrations).
+
+Goal: a service started twice in a row keeps the rows created between the two starts.
+
+Dependencies
+- [ ] `libs.versions.toml`: `springBootStarterFlyway` (`org.springframework.boot:spring-boot-starter-flyway`) and
+      `flywayDatabasePostgresql` (`org.flywaydb:flyway-database-postgresql`), both versioned by the Spring Boot BOM.
+- [ ] Add both to the four `*-bootstrap` modules.
+
+Versioned migrations (`src/main/resources/db/migration/V1__init.sql`)
+- [ ] Move each schema script: `init-schema.sql` (customer, payment, restaurant), `init-order-schema.sql` (order).
+- [ ] Remove every `DROP SCHEMA / TABLE / TYPE / MATERIALIZED VIEW / FUNCTION / TRIGGER` line.
+- [ ] Remove `CREATE SCHEMA` (Flyway creates the schema) and `CREATE EXTENSION "uuid-ossp"` (not used; needs
+      privileges a per-service database user will not have).
+- [ ] Qualify the enum types with their schema (`"order".order_status`, `payment.outbox_status`, ...).
+- [ ] restaurant-service's `V1` keeps the `order_restaurant_m_view` materialized view, its refresh function and trigger.
+
+Flyway and Hibernate configuration (each `application.yml`)
+- [ ] `spring.flyway.default-schema` and `spring.flyway.schemas` set to the service's schema, so each service has its own
+      `flyway_schema_history` in the shared database.
+- [ ] `spring.flyway.locations: classpath:db/migration`.
+- [ ] `spring.jpa.hibernate.ddl-auto: validate`.
+- [ ] Remove the `spring.sql.init` block.
+
+Sample data (opt-in)
+- [ ] Move `init-data.sql` / `init-customer-data.sql` to `db/sample-data/R__sample_data.sql`, every insert with
+      `ON CONFLICT (id) DO NOTHING`.
+- [ ] `application-sample-data.yml` per service: `spring.flyway.locations: classpath:db/migration,classpath:db/sample-data`.
+- [ ] `bootRun` activates the `sample-data` profile (`args("--spring.profiles.active=sample-data")` in each bootstrap
+      `build.gradle.kts`); the local overlay will activate it too (task 7), the GCP overlay never.
+
+Tests
+- [ ] `RestaurantApprovalRequestConcurrencyIT` activates the `sample-data` profile (it uses the init-data rows).
+- [ ] order-service: test-only `src/test/resources/db/test-stubs/R__restaurant_view_stub.sql` creating the
+      `restaurant` schema and an `order_restaurant_m_view` with the same columns; `CustomerSyncIT` and
+      `OrderSagaConcurrencyTest` add that location (Hibernate validates order-service's `RestaurantEntity`).
+- [ ] Fix what `validate` reports instead of turning it off. Expected: the materialized view
+      (`hibernate.hbm2ddl.extra_physical_table_types: MATERIALIZED VIEW` if reported missing) and enum columns
+      (`@JdbcTypeCode(SqlTypes.NAMED_ENUM)` if reported as a type mismatch).
+- [ ] New `FlywayRestartIT` in one service (customer-service): migrate, insert a row, run Flyway again, the row is
+      still there and no migration is applied.
+- [ ] `./gradlew build` passes.
+
+Documentation
+- [ ] README: drop the four schemas once on an existing docker-compose database (Flyway refuses a non-empty schema
+      without history table); never edit an applied `V` file, add a new one; migrations must work with the previous
+      release's code (rolling updates).
+- [ ] PLAN-0002: the `order_status_history` table becomes a `V2__order_status_history.sql` migration, not an edit of
+      `init-order-schema.sql`.
 
 #### 2. Actuator and graceful shutdown
 - [ ] Add `spring-boot-starter-actuator` to each bootstrap module.
@@ -101,3 +141,16 @@ Order: phase 0 (tasks 1–3), phase 1, then task 4 of phase 0, phases 2 and 3, p
 ## Notes
 
 Decisions or findings made while implementing go here.
+
+- 2026-12-02, Flyway over Liquibase: the schema is already PostgreSQL SQL (enum types, materialized view, trigger,
+  `plpgsql` function), so the scripts become `V1` with few changes; its PostgreSQL advisory lock is freed when a pod
+  dies, where Liquibase's lock row can stay. Rollbacks are new forward migrations.
+- 2026-12-02, no `baseline-on-migrate`: it would mark `V1` applied without checking the existing schema matches it.
+- 2026-12-02, sample data is a repeatable migration (`R__`), not `V1_1`: turning the `sample-data` profile on in a
+  database already past `V2` would fail Flyway's validation with a versioned file.
+- 2026-12-02, start order: with `validate`, order-service does not start before restaurant-service has created
+  `order_restaurant_m_view`; in Kubernetes it restarts until then. Goes away when the view does.
+- 2026-12-02, connections: set `spring.datasource.hikari.maximum-pool-size` (~5) and `minimum-idle` in the `k8s`
+  profile (task 3); services × replicas × pool size must stay under PostgreSQL's `max_connections`. A pooler
+  (CloudNativePG `Pooler` / PgBouncer) only if that total gets close; Flyway would then bypass it (`spring.flyway.url`)
+  because its advisory lock needs a session.
