@@ -13,6 +13,14 @@ docker compose -f infrastructure/docker-compose/kafka/docker-compose.yml up -d
 ui-url:  http://localhost:9000
 ```
 ### Run the application
+The database schemas are created by Flyway at each service's start (`db/migration` in each bootstrap module) and are
+kept across restarts. `bootRun` turns on the `dev` profile, which also adds demo customers, restaurants, products and
+credit (`db/seed-data`); in the IDE, set the active profile to `dev` in the run configuration.
+
+> **Existing local database (before Flyway):** Flyway refuses a schema that has tables but no `flyway_schema_history`.
+> Drop the four schemas once, then start the services:
+> `DROP SCHEMA IF EXISTS customer, "order", payment, restaurant CASCADE;`
+
 3. Build the project
 ```
 ./gradlew build
@@ -28,8 +36,8 @@ a scheduler. order-service consumes the topic to keep its own `customers` table 
 [ADR-0001](docs/adr/0001-sync-customer-data.md)).
 Its use cases return a `Result` (`Ok` or `Err`) for the expected failures: an unknown customer answers `404 Not Found`.
 Technical failures (the database down, ...) are still exceptions, for the controller advice.
-5. Run the restaurant application (before the order application: it creates the `restaurant` schema and the
-   `order_restaurant_m_view` view the order service reads)
+5. Run the restaurant application (before the order application: its migrations create the `restaurant` schema and
+   the `order_restaurant_m_view` view the order service reads; without the view, order-service stops at startup)
 ```
 ./gradlew :restaurant-service:restaurant-bootstrap:bootRun
 url: http://localhost:8183
@@ -56,6 +64,14 @@ Kafka are not needed.
 ```
 ./gradlew :order-service:order-bootstrap:test :payment-service:payment-bootstrap:test :restaurant-service:restaurant-bootstrap:test :customer-service:customer-bootstrap:test
 ```
+
+### Database migrations
+- Change the schema with a new file in `db/migration`: `V2__short_description.sql`, `V3__...`. Never edit a `V` file
+  that already ran: Flyway checks its checksum and stops the service.
+- Keep each migration compatible with the code of the previous release (add a nullable column or one with a default;
+  drop or rename in a later release): during a rolling update, the old pods run on the new schema.
+- Demo rows go in `db/seed-data/R__seed_data.sql` (`ON CONFLICT (id) DO NOTHING`); Flyway runs it again only when the
+  file changes. Rows production needs too go in a `V` migration.
 
 ### Check the customer sync end to end
 With the infrastructure and the four services running:

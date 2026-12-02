@@ -36,6 +36,9 @@ springBootStarterWeb = { module = "org.springframework.boot:spring-boot-starter-
 springBootStarterDataJpa = { module = "org.springframework.boot:spring-boot-starter-data-jpa" } # Spring Data JPA + Hibernate + HikariCP
 # PostgreSQL JDBC driver, versioned by the Spring Boot BOM.
 postgresql = { module = "org.postgresql:postgresql" }
+# Flyway: versioned SQL migrations run at startup (spring.flyway.*). Both versioned by the Spring Boot BOM.
+springBootStarterFlyway = { module = "org.springframework.boot:spring-boot-starter-flyway" }
+flywayDatabasePostgresql = { module = "org.flywaydb:flyway-database-postgresql" } # PostgreSQL support, a separate module since Flyway 10
 # Spring Framework modules are versioned by the Spring Boot BOM too.
 springTx = { module = "org.springframework:spring-tx" }
 # Test libraries, versioned by the Spring Boot BOM.

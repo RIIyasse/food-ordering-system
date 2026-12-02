@@ -32,6 +32,8 @@ import java.util.concurrent.TimeUnit.SECONDS
         "order-service.outbox-scheduler-initial-delay=3600000",
         "spring.ai.openai.api-key=not-used",
         "spring.jpa.show-sql=false",
+        // The order migrations, plus an empty stand-in for the restaurant view that Hibernate validates.
+        "spring.flyway.locations=classpath:db/migration,classpath:db/test-stubs",
     ]
 )
 @Testcontainers(disabledWithoutDocker = true)

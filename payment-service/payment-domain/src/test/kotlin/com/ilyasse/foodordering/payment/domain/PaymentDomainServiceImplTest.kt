@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test
 /**
  * The payment rules, tested on plain domain objects: no Spring, no mocks.
  *
- * The customer starts with the same credit as in init-data.sql: 500.00 left,
+ * The customer starts with the same credit as in the seed data (payment-bootstrap db/seed-data/R__seed_data.sql): 500.00 left,
  * from a history of 100.00 + 600.00 credited and 200.00 debited.
  */
 class PaymentDomainServiceImplTest {

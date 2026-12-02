@@ -16,8 +16,9 @@ Implements [ADR-0002](../adr/0002-order-status-history.md).
 ### 1. Schema (order-bootstrap)
 - [ ] `order_history_event` enum type: `ORDER_CREATED`, `PAYMENT_COMPLETED`, `PAYMENT_FAILED`, `ORDER_APPROVED`,
       `ORDER_REJECTED`, `PAYMENT_REFUNDED`, `REFUND_FAILED`.
-- [ ] `"order".order_status_history` table in `init-order-schema.sql`: `id`, `order_id` (FK to `orders`), `saga_id`,
-      `event`, `source_service`, `from_status` (nullable), `to_status`, `failure_messages` (jsonb), `occurred_at`.
+- [ ] `"order".order_status_history` table in a new Flyway migration (`db/migration/V2__order_status_history.sql`):
+      `id`, `order_id` (FK to `orders`), `saga_id`, `event`, `source_service`, `from_status` (nullable), `to_status`,
+      `failure_messages` (jsonb), `occurred_at`.
 - [ ] Index on `(order_id, occurred_at)`.
 
 ### 2. order-application

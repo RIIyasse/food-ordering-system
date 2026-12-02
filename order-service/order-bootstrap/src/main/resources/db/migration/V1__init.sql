@@ -1,13 +1,7 @@
-DROP SCHEMA IF EXISTS "order" CASCADE;
+-- order-service schema, version 1. Flyway runs this file once per database (see flyway_schema_history).
+-- Never edit it once applied: add a V2__... file instead.
 
-CREATE SCHEMA "order";
-
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
-
-DROP TYPE IF EXISTS order_status;
-CREATE TYPE order_status AS ENUM ('PENDING', 'PAID', 'APPROVED', 'CANCELLED', 'CANCELLING');
-
-DROP TABLE IF EXISTS "order".orders CASCADE;
+CREATE TYPE "order".order_status AS ENUM ('PENDING', 'PAID', 'APPROVED', 'CANCELLED', 'CANCELLING');
 
 CREATE TABLE "order".orders
 (
@@ -16,13 +10,11 @@ CREATE TABLE "order".orders
     restaurant_id uuid NOT NULL,
     tracking_id uuid NOT NULL,
     price numeric(10,2) NOT NULL,
-    order_status order_status NOT NULL,
+    order_status "order".order_status NOT NULL,
     order_preferences JSONB,
     failure_messages character varying COLLATE pg_catalog."default",
     CONSTRAINT orders_pkey PRIMARY KEY (id)
 );
-
-DROP TABLE IF EXISTS "order".order_items CASCADE;
 
 CREATE TABLE "order".order_items
 (
@@ -42,8 +34,6 @@ ALTER TABLE "order".order_items
         ON DELETE CASCADE
     NOT VALID;
 
-DROP TABLE IF EXISTS "order".order_address CASCADE;
-
 CREATE TABLE "order".order_address
 (
     id uuid NOT NULL,
@@ -61,13 +51,9 @@ ALTER TABLE "order".order_address
         ON DELETE CASCADE
     NOT VALID;
 
-DROP TYPE IF EXISTS saga_status;
-CREATE TYPE saga_status AS ENUM ('STARTED', 'FAILED', 'SUCCEEDED', 'PROCESSING', 'COMPENSATING', 'COMPENSATED');
+CREATE TYPE "order".saga_status AS ENUM ('STARTED', 'FAILED', 'SUCCEEDED', 'PROCESSING', 'COMPENSATING', 'COMPENSATED');
 
-DROP TYPE IF EXISTS outbox_status;
-CREATE TYPE outbox_status AS ENUM ('STARTED', 'COMPLETED', 'FAILED');
-
-DROP TABLE IF EXISTS "order".payment_outbox CASCADE;
+CREATE TYPE "order".outbox_status AS ENUM ('STARTED', 'COMPLETED', 'FAILED');
 
 CREATE TABLE "order".payment_outbox
 (
@@ -77,9 +63,9 @@ CREATE TABLE "order".payment_outbox
     processed_at TIMESTAMP WITH TIME ZONE,
     type character varying COLLATE pg_catalog."default" NOT NULL,
     payload jsonb NOT NULL,
-    outbox_status outbox_status NOT NULL,
-    saga_status saga_status NOT NULL,
-    order_status order_status NOT NULL,
+    outbox_status "order".outbox_status NOT NULL,
+    saga_status "order".saga_status NOT NULL,
+    order_status "order".order_status NOT NULL,
     version integer NOT NULL,
     CONSTRAINT payment_outbox_pkey PRIMARY KEY (id)
 );
@@ -92,8 +78,6 @@ CREATE UNIQUE INDEX "payment_outbox_saga_id"
     ON "order".payment_outbox
     (type, saga_id, saga_status);
 
-DROP TABLE IF EXISTS "order".restaurant_approval_outbox CASCADE;
-
 CREATE TABLE "order".restaurant_approval_outbox
 (
     id uuid NOT NULL,
@@ -102,9 +86,9 @@ CREATE TABLE "order".restaurant_approval_outbox
     processed_at TIMESTAMP WITH TIME ZONE,
     type character varying COLLATE pg_catalog."default" NOT NULL,
     payload jsonb NOT NULL,
-    outbox_status outbox_status NOT NULL,
-    saga_status saga_status NOT NULL,
-    order_status order_status NOT NULL,
+    outbox_status "order".outbox_status NOT NULL,
+    saga_status "order".saga_status NOT NULL,
+    order_status "order".order_status NOT NULL,
     version integer NOT NULL,
     CONSTRAINT restaurant_approval_outbox_pkey PRIMARY KEY (id)
 );
@@ -116,9 +100,6 @@ CREATE INDEX "restaurant_approval_outbox_saga_status"
 CREATE UNIQUE INDEX "restaurant_approval_outbox_saga_id"
     ON "order".restaurant_approval_outbox
     (type, saga_id, saga_status);
-
-
-DROP TABLE IF EXISTS "order".customers CASCADE;
 
 CREATE TABLE "order".customers
 (

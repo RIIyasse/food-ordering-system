@@ -1,10 +1,5 @@
-DROP SCHEMA IF EXISTS restaurant CASCADE;
-
-CREATE SCHEMA restaurant;
-
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
-
-DROP TABLE IF EXISTS restaurant.restaurants CASCADE;
+-- restaurant-service schema, version 1. Flyway runs this file once per database (see flyway_schema_history).
+-- Never edit it once applied: add a V2__... file instead.
 
 CREATE TABLE restaurant.restaurants
 (
@@ -14,22 +9,16 @@ CREATE TABLE restaurant.restaurants
     CONSTRAINT restaurants_pkey PRIMARY KEY (id)
 );
 
-DROP TYPE IF EXISTS approval_status;
-
-CREATE TYPE approval_status AS ENUM ('APPROVED', 'REJECTED');
-
-DROP TABLE IF EXISTS restaurant.order_approval CASCADE;
+CREATE TYPE restaurant.approval_status AS ENUM ('APPROVED', 'REJECTED');
 
 CREATE TABLE restaurant.order_approval
 (
     id uuid NOT NULL,
     restaurant_id uuid NOT NULL,
     order_id uuid NOT NULL,
-    status approval_status NOT NULL,
+    status restaurant.approval_status NOT NULL,
     CONSTRAINT order_approval_pkey PRIMARY KEY (id)
 );
-
-DROP TABLE IF EXISTS restaurant.products CASCADE;
 
 CREATE TABLE restaurant.products
 (
@@ -39,8 +28,6 @@ CREATE TABLE restaurant.products
     available boolean NOT NULL,
     CONSTRAINT products_pkey PRIMARY KEY (id)
 );
-
-DROP TABLE IF EXISTS restaurant.restaurant_products CASCADE;
 
 CREATE TABLE restaurant.restaurant_products
 (
@@ -64,10 +51,7 @@ ALTER TABLE restaurant.restaurant_products
     ON DELETE RESTRICT
     NOT VALID;
 
-DROP TYPE IF EXISTS outbox_status;
-CREATE TYPE outbox_status AS ENUM ('STARTED', 'COMPLETED', 'FAILED');
-
-DROP TABLE IF EXISTS restaurant.order_outbox CASCADE;
+CREATE TYPE restaurant.outbox_status AS ENUM ('STARTED', 'COMPLETED', 'FAILED');
 
 CREATE TABLE restaurant.order_outbox
 (
@@ -77,8 +61,8 @@ CREATE TABLE restaurant.order_outbox
     processed_at TIMESTAMP WITH TIME ZONE,
     type character varying COLLATE pg_catalog."default" NOT NULL,
     payload jsonb NOT NULL,
-    outbox_status outbox_status NOT NULL,
-    approval_status approval_status NOT NULL,
+    outbox_status restaurant.outbox_status NOT NULL,
+    approval_status restaurant.approval_status NOT NULL,
     version integer NOT NULL,
     CONSTRAINT order_outbox_pkey PRIMARY KEY (id)
 );
@@ -90,8 +74,6 @@ CREATE INDEX "restaurant_order_outbox_saga_status"
 CREATE UNIQUE INDEX "restaurant_order_outbox_saga_id"
     ON "restaurant".order_outbox
     (type, saga_id, approval_status, outbox_status);
-
-DROP MATERIALIZED VIEW IF EXISTS restaurant.order_restaurant_m_view;
 
 CREATE MATERIALIZED VIEW restaurant.order_restaurant_m_view
 TABLESPACE pg_default
@@ -111,8 +93,6 @@ WITH DATA;
 
 refresh materialized VIEW restaurant.order_restaurant_m_view;
 
-DROP function IF EXISTS restaurant.refresh_order_restaurant_m_view;
-
 CREATE OR replace function restaurant.refresh_order_restaurant_m_view()
 returns trigger
 AS '
@@ -121,8 +101,6 @@ BEGIN
     return null;
 END;
 '  LANGUAGE plpgsql;
-
-DROP trigger IF EXISTS refresh_order_restaurant_m_view ON restaurant.restaurant_products;
 
 CREATE trigger refresh_order_restaurant_m_view
 after INSERT OR UPDATE OR DELETE OR truncate

@@ -1,8 +1,5 @@
-DROP SCHEMA IF EXISTS customer CASCADE;
-
-CREATE SCHEMA customer;
-
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+-- customer-service schema, version 1. Flyway runs this file once per database (see flyway_schema_history).
+-- Never edit it once applied: add a V2__... file instead.
 
 CREATE TABLE customer.customers
 (
@@ -13,7 +10,6 @@ CREATE TABLE customer.customers
     CONSTRAINT customers_pkey PRIMARY KEY (id)
 );
 
-DROP TYPE IF EXISTS customer.outbox_status;
 CREATE TYPE customer.outbox_status AS ENUM ('STARTED', 'COMPLETED', 'FAILED');
 
 -- The customer events waiting to be sent to the customer topic, written in the transaction that changes the customer.

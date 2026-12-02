@@ -21,21 +21,24 @@ order-service:
 spring:
   jpa:
     open-in-view: false
+    # Flyway owns the schema; Hibernate only checks that the entities match it and fails the startup otherwise.
+    hibernate:
+      ddl-auto: validate
     show-sql: true
     # No dialect: Hibernate 6+ detects it from the database (PostgreSQL9Dialect no longer exists in Hibernate 7).
+  flyway:
+    # Versioned migrations in db/migration, run once per database at startup, before Hibernate.
+    # Each service keeps its own schema and its own flyway_schema_history in the shared database.
+    # order-service also reads restaurant.order_restaurant_m_view, created by restaurant-service's migrations:
+    # start restaurant-service first, otherwise ddl-auto: validate stops this service at startup.
+    default-schema: order
+    schemas: order
+    locations: classpath:db/migration
   datasource:
     url: jdbc:postgresql://localhost:5432/postgres?currentSchema=order&binaryTransfer=true&reWriteBatchedInserts=true&stringtype=unspecified
     username: postgres
     password: admin
     driver-class-name: org.postgresql.Driver
-  sql:
-    init:
-      mode: always
-      platform: postgres
-      # Only the order schema: the restaurant schema (and the view the order service reads) belongs to
-      # restaurant-service, so start restaurant-service first.
-      schema-locations: classpath:init-order-schema.sql
-      data-locations: classpath:init-customer-data.sql
   ai:
     openai:
       api-key: ${GROQ_API_KEY}

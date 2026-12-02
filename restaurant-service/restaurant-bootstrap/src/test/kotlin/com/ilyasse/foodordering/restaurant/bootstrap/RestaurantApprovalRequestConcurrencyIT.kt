@@ -47,7 +47,7 @@ import java.util.concurrent.TimeUnit.SECONDS
 import kotlin.time.Clock
 
 /**
- * The approval requests on a real PostgreSQL, against the restaurants and products of init-data.sql: a request
+ * The approval requests on a real PostgreSQL, against the restaurants and products of the seed data (R__seed_data.sql): a request
  * must be decided at most once, however often Kafka delivers it.
  *
  * The guard against duplicates is the unique index of the outbox table, (type, saga_id, approval_status,
@@ -62,6 +62,8 @@ import kotlin.time.Clock
         "kafka-consumer-config.auto-startup=false",
         "restaurant-service.outbox-scheduler-initial-delay=3600000",
         "spring.jpa.show-sql=false",
+        // The restaurants and products these tests order from are the seed data (same locations as the dev profile).
+        "spring.flyway.locations=classpath:db/migration,classpath:db/seed-data",
     ]
 )
 @Testcontainers(disabledWithoutDocker = true)
@@ -285,7 +287,7 @@ class RestaurantApprovalRequestConcurrencyIT {
     companion object {
         private const val UNIQUE_VIOLATION_SQL_STATE = "23505"
 
-        // From init-data.sql. restaurant_1 (active) sells product_1 (25.00, not available) and product_2 (50.00);
+        // From the seed data (db/seed-data/R__seed_data.sql). restaurant_1 (active) sells product_1 (25.00, not available) and product_2 (50.00);
         // restaurant_2 (not active) sells product_3 and product_4 (40.00, available).
         private val RESTAURANT_ID: UUID = UUID.fromString("d215b5f8-0249-4dc5-89a3-51fd148cfb45")
         private val INACTIVE_RESTAURANT_ID: UUID = UUID.fromString("d215b5f8-0249-4dc5-89a3-51fd148cfb46")

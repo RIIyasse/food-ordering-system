@@ -1,0 +1,8 @@
+# Development profile: bootRun turns it on (see build.gradle.kts); set it in the IDE run configuration too.
+# Never active in Kubernetes: the local cluster adds the seed data with SPRING_FLYWAY_LOCATIONS instead.
+
+spring:
+  flyway:
+    # Adds the demo rows (db/seed-data/R__seed_data.sql) after the schema migrations. Off by default, so production
+    # never gets them.
+    locations: classpath:db/migration,classpath:db/seed-data

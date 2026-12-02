@@ -16,6 +16,8 @@ dependencies {
     implementation(libs.springBootStarterDataJpa)    // @EnableJpaRepositories, @EntityScan, Hibernate, HikariCP
     implementation(libs.kotlinReflect)               // required by Spring for Kotlin classes (constructor binding, ...)
     runtimeOnly(libs.postgresql)                     // JDBC driver for spring.datasource
+    implementation(libs.springBootStarterFlyway)     // runs db/migration at startup, before Hibernate validates the schema
+    runtimeOnly(libs.flywayDatabasePostgresql)       // Flyway's PostgreSQL support
 
     testImplementation(libs.springBootStarterTest)        // @SpringBootTest, @MockitoBean, @MockitoSpyBean, JUnit, AssertJ
     testImplementation(libs.mockitoKotlin)                // doAnswer { }.whenever(...)
@@ -33,6 +35,11 @@ tasks.test {
     // Load Mockito as an agent at JVM start instead of letting it attach itself at runtime (see order-application).
     jvmArgs("-javaagent:${mockitoAgent.asPath}")
     jvmArgs("-Xshare:off")
+}
+
+// The dev profile adds the demo rows of db/seed-data (application-dev.yml).
+tasks.bootRun {
+    args("--spring.profiles.active=dev")
 }
 
 // <image><name>${project.groupId}/restaurant.service:${project.version}</name></image>

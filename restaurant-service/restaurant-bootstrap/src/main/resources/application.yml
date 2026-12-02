@@ -15,6 +15,9 @@ restaurant-service:
 spring:
   jpa:
     open-in-view: false
+    # Flyway owns the schema; Hibernate only checks that the entities match it and fails the startup otherwise.
+    hibernate:
+      ddl-auto: validate
     show-sql: true
     # No dialect: Hibernate 6+ detects it from the database (PostgreSQL9Dialect no longer exists in Hibernate 7).
     properties:
@@ -22,18 +25,18 @@ spring:
       # with the Confluent Avro serializer), and that mapper has no java.time support: use Jackson 3 (java.time built in,
       # Kotlin module found through ServiceLoader) instead.
       hibernate.type.json_format_mapper: jackson3
+  flyway:
+    # Versioned migrations in db/migration, run once per database at startup, before Hibernate.
+    # Each service keeps its own schema and its own flyway_schema_history in the shared database.
+    # V1 also creates order_restaurant_m_view, which order-service reads.
+    default-schema: restaurant
+    schemas: restaurant
+    locations: classpath:db/migration
   datasource:
     url: jdbc:postgresql://localhost:5432/postgres?currentSchema=restaurant&binaryTransfer=true&reWriteBatchedInserts=true&stringtype=unspecified
     username: postgres
     password: admin
     driver-class-name: org.postgresql.Driver
-  sql:
-    init:
-      mode: always
-      platform: postgres
-      # The restaurant schema belongs to this service. The order service reads its order_restaurant_m_view view.
-      schema-locations: classpath:init-schema.sql
-      data-locations: classpath:init-data.sql
 
 kafka-config:
   bootstrap-servers: localhost:19092, localhost:29092, localhost:39092
