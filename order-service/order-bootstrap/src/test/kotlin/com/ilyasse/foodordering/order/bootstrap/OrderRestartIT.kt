@@ -2,6 +2,7 @@ package com.ilyasse.foodordering.order.bootstrap
 
 import com.ilyasse.foodordering.common.test.RestartKeepsDataIT
 
+/** Makes sure that Flyway does not create the order schema again when a new order-service instance starts. */
 class OrderRestartIT : RestartKeepsDataIT(
     application = OrderServiceApplication::class.java,
     schema = "order",

@@ -2,6 +2,7 @@ package com.ilyasse.foodordering.payment.bootstrap
 
 import com.ilyasse.foodordering.common.test.RestartKeepsDataIT
 
+/** Makes sure that Flyway does not create the payment schema again when a new payment-service instance starts. */
 class PaymentRestartIT : RestartKeepsDataIT(
     application = PaymentServiceApplication::class.java,
     schema = "payment",

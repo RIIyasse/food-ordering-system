@@ -74,6 +74,8 @@ database and checks that the data written before the restart is still there.
   drop or rename in a later release): during a rolling update, the old pods run on the new schema.
 - Demo rows go in `db/seed-data/R__seed_data.sql` (`ON CONFLICT (id) DO NOTHING`); Flyway runs it again only when the
   file changes. Rows production needs too go in a `V` migration.
+- A new service adds its own restart test: a `*RestartIT` subclass of `RestartKeepsDataIT` (`common:common-test`) in its
+  bootstrap module.
 
 ### Check the customer sync end to end
 With the infrastructure and the four services running:

@@ -2,6 +2,7 @@ package com.ilyasse.foodordering.restaurant.bootstrap
 
 import com.ilyasse.foodordering.common.test.RestartKeepsDataIT
 
+/** Makes sure that Flyway does not create the restaurant schema again when a new restaurant-service instance starts. */
 class RestaurantRestartIT : RestartKeepsDataIT(
     application = RestaurantServiceApplication::class.java,
     schema = "restaurant",

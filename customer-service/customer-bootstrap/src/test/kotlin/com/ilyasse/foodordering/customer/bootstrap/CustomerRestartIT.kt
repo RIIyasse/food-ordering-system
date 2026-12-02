@@ -2,6 +2,7 @@ package com.ilyasse.foodordering.customer.bootstrap
 
 import com.ilyasse.foodordering.common.test.RestartKeepsDataIT
 
+/** Makes sure that Flyway does not create the customer schema again when a new customer-service instance starts. */
 class CustomerRestartIT : RestartKeepsDataIT(
     application = CustomerServiceApplication::class.java,
     schema = "customer",
