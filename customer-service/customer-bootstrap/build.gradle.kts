@@ -25,6 +25,7 @@ dependencies {
     testImplementation(libs.mockitoKotlin)                // doThrow().whenever(...)
     testImplementation(libs.testcontainersPostgresql)     // the PostgreSQL the integration tests run against
     testImplementation(libs.testcontainersJunitJupiter)   // starts and stops the container with the test class
+    testImplementation(projects.common.commonTest)        // RestartKeepsDataIT
     testImplementation("com.ilyasse.foodordering:outbox") // OutboxStatus of the outbox rows
     testImplementation(libs.springBootStarterValidation)  // ConstraintViolationException of an invalid command
     mockitoAgent(platform(libs.springBootBom))            // same Mockito version as the test classpath

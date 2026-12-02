@@ -56,8 +56,9 @@ Tests
       `OrderSagaConcurrencyTest` add that location (Hibernate validates order-service's `RestaurantEntity`).
 - [x] Fix what `validate` reports instead of turning it off. (It reported nothing: the materialized view and the
       enum columns pass as they are.)
-- [x] New `FlywayRestartIT` in one service (customer-service): migrate, insert a row, run Flyway again, the row is
-      still there and no migration is applied.
+- [x] Restart test per service (`CustomerRestartIT`, `OrderRestartIT`, `PaymentRestartIT`, `RestaurantRestartIT`),
+      on a shared `RestartKeepsDataIT` in `common:common-test`: start the service, insert a row, stop, start again on
+      the same database, the row is still there. Tagged `restart`.
 - [x] `./gradlew build` passes.
 
 Documentation
@@ -153,6 +154,11 @@ Decisions or findings made while implementing go here.
   and will take the `localhost` addresses out of `application.yml` in task 3. The kind cluster never activates it,
   otherwise those addresses would override the in-cluster ones; it adds the seed data with `SPRING_FLYWAY_LOCATIONS`.
   Tests set `spring.flyway.locations` themselves instead of activating `dev`.
+- 2026-12-02, restart test: it starts the whole service twice (not only Flyway), so it catches any config that wipes
+  data at startup (`spring.sql.init` with a DROP, `ddl-auto: create`, a DELETE in the seed data); checked by setting
+  `ddl-auto: create`, which makes it fail. It runs in every build (four extra starts, a few seconds). If the build gets
+  slow, phase 4 can move the `restart` tag to its own CI job with a path filter (`application*.yml`, `db/**`, `*.sql`,
+  `build.gradle.kts`, `libs.versions.toml`), still run on every push to `main`.
 - 2026-12-02, start order: with `validate`, order-service does not start before restaurant-service has created
   `order_restaurant_m_view`; in Kubernetes it restarts until then. Goes away when the view does.
 - 2026-12-02, connections: set `spring.datasource.hikari.maximum-pool-size` (~5) and `minimum-idle` in the `k8s`

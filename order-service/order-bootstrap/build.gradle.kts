@@ -25,6 +25,7 @@ dependencies {
     testImplementation(libs.mockitoKotlin)                // doAnswer { }.whenever(...)
     testImplementation(libs.testcontainersPostgresql)     // the PostgreSQL the concurrency tests run against
     testImplementation(libs.testcontainersJunitJupiter)   // starts and stops the container with the test class
+    testImplementation(projects.common.commonTest)        // RestartKeepsDataIT
     testImplementation("com.ilyasse.foodordering:saga")   // SagaStatus of the outbox rows
     testImplementation("com.ilyasse.foodordering:outbox") // OutboxStatus of the outbox rows
     mockitoAgent(platform(libs.springBootBom))            // same Mockito version as the test classpath

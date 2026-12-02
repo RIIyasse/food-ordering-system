@@ -85,6 +85,7 @@ include(":restaurant-service:restaurant-bootstrap")
 include(":common")
 include(":common:common-domain")
 include(":common:common-application")
+include(":common:common-test") // test support (RestartKeepsDataIT), used as testImplementation only
 
 // infrastructure is a separate Gradle build with its own settings, versions and modules (kafka and its modules).
 // Including it lets modules here depend on its modules by coordinates, e.g.

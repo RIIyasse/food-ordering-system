@@ -23,6 +23,7 @@ dependencies {
     testImplementation(libs.mockitoKotlin)                // doAnswer { }.whenever(...)
     testImplementation(libs.testcontainersPostgresql)     // the PostgreSQL the approval request tests run against
     testImplementation(libs.testcontainersJunitJupiter)   // starts and stops the container with the test class
+    testImplementation(projects.common.commonTest)        // RestartKeepsDataIT
     testImplementation(projects.common.commonDomain)      // OrderApprovalStatus, RestaurantOrderStatus
     testImplementation("com.ilyasse.foodordering:outbox") // OutboxStatus of the outbox rows
     testImplementation("com.ilyasse.foodordering:saga")   // ORDER_SAGA_NAME

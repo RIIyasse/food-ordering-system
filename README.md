@@ -61,6 +61,8 @@ It consumes the `payment-request` topic and publishes the answers to `payment-re
 The integration tests of the bootstrap modules start their own PostgreSQL with Testcontainers: they run with
 `./gradlew build` (or `test`) when Docker is running, and are skipped otherwise. The local database (step 1) and
 Kafka are not needed.
+Each bootstrap module also has a restart test (`*RestartIT`, tag `restart`): it starts the service twice on the same
+database and checks that the data written before the restart is still there.
 ```
 ./gradlew :order-service:order-bootstrap:test :payment-service:payment-bootstrap:test :restaurant-service:restaurant-bootstrap:test :customer-service:customer-bootstrap:test
 ```
