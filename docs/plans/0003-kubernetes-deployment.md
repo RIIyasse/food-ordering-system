@@ -80,9 +80,17 @@ Documentation
       probes and `info` answer 200, `env` and `beans` answer 404.
 
 #### 3. Configuration from the environment
-- [ ] A `k8s` profile per service (`application-k8s.yml`): `show-sql: false`, INFO logging, JSON logs.
-- [ ] Document the environment variables each service reads: datasource URL, user and password, Kafka bootstrap
-      servers, schema registry URL, `GROQ_API_KEY` (order-service).
+- [x] A `k8s` profile per service (`application-k8s.yml`): `show-sql: false`, INFO logging, JSON logs (ECS), Hikari
+      `maximum-pool-size: 5` and `minimum-idle: 2`.
+- [x] `application.yml` without addresses or passwords: the `localhost` ones move to the `dev` profile; the datasource
+      URL keeps the schema and its parameters, with `${database.host}`, `${database.port:5432}` and `${database.name}`
+      for the address.
+- [x] Document the environment variables each service reads (README, "Configuration"): `DATABASE_HOST`,
+      `DATABASE_PORT`, `DATABASE_NAME`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`,
+      `KAFKA_CONFIG_BOOTSTRAP_SERVERS`, `KAFKA_CONFIG_SCHEMA_REGISTRY_URL`, `GROQ_API_KEY` (order-service).
+- [x] Tests set placeholder Kafka addresses (`NoKafka` in `common:common-test`).
+- [x] Checked by hand: payment-service started from the environment variables alone with the `k8s` profile, logged
+      JSON only, and stopped at startup without `KAFKA_CONFIG_BOOTSTRAP_SERVERS` or `DATABASE_HOST`.
 
 #### 4. Outbox relays safe with several replicas
 - [ ] Make each relay claim its rows (`SELECT ... FOR UPDATE SKIP LOCKED`, or ShedLock on the scheduled method).
@@ -171,3 +179,11 @@ Decisions or findings made while implementing go here.
   profile (task 3); services × replicas × pool size must stay under PostgreSQL's `max_connections`. A pooler
   (CloudNativePG `Pooler` / PgBouncer) only if that total gets close; Flyway would then bypass it (`spring.flyway.url`)
   because its advisory lock needs a session.
+- 2026-12-03, datasource address as three variables (`DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_NAME`) rather than a
+  whole `SPRING_DATASOURCE_URL`: the URL's `currentSchema` and `stringtype=unspecified` are the service's, not the
+  platform's, and an overlay that forgot them would break the enum columns. Fits CloudNativePG's per-user secrets
+  (`host`, `port`, `dbname`) and the Cloud SQL Auth Proxy (`localhost`). Spring Boot leaves an unresolved placeholder
+  as is: a missing `DATABASE_HOST` stops the service with `UnknownHostException: ${database.host}`.
+- 2026-12-03, JSON logs in the Elastic Common Schema: Cloud Logging reads the JSON fields but takes the severity from
+  a `severity` field, not ECS's `log.level`. Phase 4 (task 11) maps it (`logging.structured.json.rename`, or a custom
+  format) so GKE shows warnings and errors with their level.

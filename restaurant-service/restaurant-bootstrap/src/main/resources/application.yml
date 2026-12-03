@@ -52,15 +52,16 @@ spring:
     schemas: restaurant
     locations: classpath:db/migration
   datasource:
-    url: jdbc:postgresql://localhost:5432/postgres?currentSchema=restaurant&binaryTransfer=true&reWriteBatchedInserts=true&stringtype=unspecified
-    username: postgres
-    password: admin
+    # The schema and the connection settings belong to the service; the address and the credentials come from the
+    # environment (DATABASE_HOST, DATABASE_PORT, DATABASE_NAME, SPRING_DATASOURCE_USERNAME, SPRING_DATASOURCE_PASSWORD)
+    # or from the dev profile. Without them the service stops at startup instead of trying localhost.
+    url: jdbc:postgresql://${database.host}:${database.port:5432}/${database.name}?currentSchema=restaurant&binaryTransfer=true&reWriteBatchedInserts=true&stringtype=unspecified
     driver-class-name: org.postgresql.Driver
 
 kafka-config:
-  bootstrap-servers: localhost:19092, localhost:29092, localhost:39092
+  # bootstrap-servers and schema-registry-url come from the environment (KAFKA_CONFIG_BOOTSTRAP_SERVERS,
+  # KAFKA_CONFIG_SCHEMA_REGISTRY_URL) or from the dev profile.
   schema-registry-url-key: schema.registry.url
-  schema-registry-url: http://localhost:8081
   num-of-partitions: 3
   replication-factor: 3
 

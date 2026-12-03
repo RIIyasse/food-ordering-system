@@ -1,5 +1,6 @@
 package com.ilyasse.foodordering.customer.bootstrap
 
+import com.ilyasse.foodordering.common.test.NoKafka
 import com.ilyasse.foodordering.common.domain.result.Result
 import com.ilyasse.foodordering.customer.application.error.CustomerError
 import com.ilyasse.foodordering.customer.application.outbox.CustomerEventType
@@ -45,6 +46,8 @@ import java.util.UUID
  */
 @SpringBootTest(
     properties = [
+        NoKafka.BOOTSTRAP_SERVERS,
+        NoKafka.SCHEMA_REGISTRY_URL,
         "customer-service.outbox-scheduler-initial-delay=3600000",
         "spring.jpa.show-sql=false",
     ]

@@ -1,5 +1,6 @@
 package com.ilyasse.foodordering.order.bootstrap
 
+import com.ilyasse.foodordering.common.test.NoKafka
 import com.ilyasse.foodordering.common.domain.valueobject.CustomerId
 import com.ilyasse.foodordering.common.domain.valueobject.Money
 import com.ilyasse.foodordering.common.domain.valueobject.OrderApprovalStatus
@@ -65,6 +66,8 @@ import kotlin.time.Clock
  */
 @SpringBootTest(
     properties = [
+        NoKafka.BOOTSTRAP_SERVERS,
+        NoKafka.SCHEMA_REGISTRY_URL,
         "kafka-consumer-config.auto-startup=false",
         "order-service.outbox-scheduler-initial-delay=3600000",
         "spring.ai.openai.api-key=not-used",

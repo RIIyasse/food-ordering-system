@@ -1,8 +1,22 @@
 # Development profile: bootRun turns it on (see build.gradle.kts); set it in the IDE run configuration too.
-# Never active in Kubernetes: the local cluster adds the seed data with SPRING_FLYWAY_LOCATIONS instead.
+# Never active in Kubernetes: the local cluster adds the seed data with SPRING_FLYWAY_LOCATIONS instead, and its
+# addresses and credentials come from environment variables.
 
 spring:
+  datasource:
+    # The docker-compose PostgreSQL (infrastructure/docker-compose).
+    username: postgres
+    password: admin
   flyway:
     # Adds the demo rows (db/seed-data/R__seed_data.sql) after the schema migrations. Off by default, so production
     # never gets them.
     locations: classpath:db/migration,classpath:db/seed-data
+
+database:
+  host: localhost
+  name: postgres
+
+kafka-config:
+  # The docker-compose Kafka brokers and schema registry.
+  bootstrap-servers: localhost:19092, localhost:29092, localhost:39092
+  schema-registry-url: http://localhost:8081

@@ -1,0 +1,21 @@
+# Kubernetes profile: the Deployments set SPRING_PROFILES_ACTIVE=k8s, in the local kind cluster and on GKE.
+# The addresses and the credentials come from environment variables (README, "Configuration").
+
+spring:
+  jpa:
+    show-sql: false
+  datasource:
+    hikari:
+      # Services x replicas x pool size must stay under PostgreSQL's max_connections (PLAN-0003 notes).
+      maximum-pool-size: 5
+      minimum-idle: 2
+
+logging:
+  level:
+    com.ilyasse.foodordering: INFO
+    # The AI request and response hold the customer's order notes: not in the cluster's logs.
+    org.springframework.ai.chat.client.advisor: INFO
+  structured:
+    format:
+      # One JSON object per line (Elastic Common Schema), for the cluster's log collector.
+      console: ecs

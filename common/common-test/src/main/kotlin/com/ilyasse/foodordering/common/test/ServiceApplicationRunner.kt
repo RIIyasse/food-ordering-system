@@ -29,5 +29,7 @@ internal fun runServiceApplication(
         "--spring.flyway.locations=$flywayLocations",
         "--spring.jpa.show-sql=false",
         "--server.port=0",
+        "--${NoKafka.BOOTSTRAP_SERVERS}",
+        "--${NoKafka.SCHEMA_REGISTRY_URL}",
         *extraArguments.toTypedArray(),
     )

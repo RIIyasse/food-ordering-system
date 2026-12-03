@@ -15,7 +15,9 @@ ui-url:  http://localhost:9000
 ### Run the application
 The database schemas are created by Flyway at each service's start (`db/migration` in each bootstrap module) and are
 kept across restarts. `bootRun` turns on the `dev` profile, which also adds demo customers, restaurants, products and
-credit (`db/seed-data`); in the IDE, set the active profile to `dev` in the run configuration.
+credit (`db/seed-data`), and points the services at the docker-compose database and Kafka. In the IDE, set the
+active profile to `dev` in the run configuration: without it (or the environment variables below), a service stops at
+startup.
 
 > **Existing local database (before Flyway):** Flyway refuses a schema that has tables but no `flyway_schema_history`.
 > Drop the four schemas once, then start the services:
@@ -61,7 +63,26 @@ Every service answers `/actuator/health/liveness`, `/actuator/health/readiness` 
 `/actuator/info` on its port; no other Actuator endpoint is exposed. On SIGTERM it stops taking requests and gives
 each shutdown phase up to 20 seconds to finish.
 
-### Integration tests
+### Configuration
+`application.yml` holds no address and no password. They come from the `dev` profile on a developer's machine, and from
+environment variables in Kubernetes (Spring's relaxed binding), where the Deployments also set
+`SPRING_PROFILES_ACTIVE=k8s`: JSON logs (Elastic Common Schema), INFO logging, no SQL logging, a Hikari pool of 5.
+
+| Variable | Services | Example (`dev` profile value) |
+|---|---|---|
+| `DATABASE_HOST` | all | `localhost` |
+| `DATABASE_PORT` | all, optional | `5432` (the default) |
+| `DATABASE_NAME` | all | `postgres` |
+| `SPRING_DATASOURCE_USERNAME` | all | `postgres` |
+| `SPRING_DATASOURCE_PASSWORD` | all (secret) | `admin` |
+| `KAFKA_CONFIG_BOOTSTRAP_SERVERS` | all | `localhost:19092, localhost:29092, localhost:39092` |
+| `KAFKA_CONFIG_SCHEMA_REGISTRY_URL` | all | `http://localhost:8081` |
+| `GROQ_API_KEY` | order-service (secret) | none: set it in the environment, also for `bootRun` |
+| `SPRING_FLYWAY_LOCATIONS` | all, optional | `classpath:db/migration,classpath:db/seed-data` to add the demo rows |
+
+The schema and the connection settings (`currentSchema`, `stringtype=unspecified`, ...) stay in each service's
+datasource URL: only the address changes between environments. A missing variable stops the service at startup.
+
 The integration tests of the bootstrap modules start their own PostgreSQL with Testcontainers: they run with
 `./gradlew build` (or `test`) when Docker is running, and are skipped otherwise. The local database (step 1) and
 Kafka are not needed.
