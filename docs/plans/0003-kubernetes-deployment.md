@@ -117,8 +117,13 @@ Documentation
 - [x] Envoy Gateway v1.10.0 (`install.yaml`, server-side apply) and `deploy/local/envoy-gateway`: an `EnvoyProxy`
       putting the proxy behind a NodePort Service on 30080, the `envoy` `GatewayClass`, and the `food-ordering`
       `Gateway` (HTTP on 80) in the `food-ordering` namespace. `curl localhost` answers 404 (no route yet).
-- [ ] Install the CloudNativePG operator and the Strimzi operator (pinned versions).
-- [ ] PostgreSQL `Cluster`: one instance, one database, one user and schema per service.
+- [x] CloudNativePG v1.30.2 (`cnpg-1.30.2.yaml`, server-side apply) and `deploy/local/postgresql`: `Cluster`
+      `food-ordering-db` (PostgreSQL 18, one instance, 1 Gi), database `food_ordering`, Service `food-ordering-db-rw`.
+      `postInitApplicationSQL` creates the roles `<service>_service`, one schema per service owned by its role, and
+      order-service's read access to the restaurant schema; `managed.roles` gives the roles their login and password.
+- [x] `deploy/local/create-secrets.sh`: `db-<service>-service` Secrets (basic-auth, random password, kept when they
+      exist) and `groq` (`GROQ_API_KEY` from the git-ignored `deploy/local/.env`).
+- [ ] Install the Strimzi operator (pinned version).
 - [ ] Strimzi `Kafka` in KRaft mode (1 broker locally to save RAM) and `KafkaTopic`s: `payment-request`,
       `payment-response`, `restaurant-approval-request`, `restaurant-approval-response`, `customer`.
 - [ ] Confluent Schema Registry `Deployment` and `Service`.
@@ -230,3 +235,8 @@ Decisions or findings made while implementing go here.
   the one `kind-config.yaml` maps to the laptop's port 80. Its patch merges by `port`, so it lists only the ports the
   `Gateway` has a listener for: 443 → 30443 comes with an HTTPS listener (a patched port without a listener makes
   the Service invalid). The mappings listen on 127.0.0.1 only, so other machines on the network cannot reach them.
+- 2026-12-03, the platform creates the schemas, not Flyway: each service's user owns its schema and nothing else, and
+  `ALTER DEFAULT PRIVILEGES FOR ROLE restaurant_service IN SCHEMA restaurant GRANT SELECT ON TABLES TO order_service`
+  lets order-service read the view restaurant-service's Flyway creates later. A grant in a restaurant-service migration
+  would name a user that does not exist on docker compose (everything runs as `postgres` there). Cloud SQL (phase 2)
+  needs the same SQL. Users are `<service>_service`: `order` is a reserved word.

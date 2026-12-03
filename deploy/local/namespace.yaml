@@ -1,0 +1,6 @@
+# Namespace of the application and of its data stores (PostgreSQL, Kafka, schema registry). The operators and Envoy
+# Gateway run in their own namespaces.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: food-ordering

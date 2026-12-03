@@ -51,3 +51,6 @@ infrastructure/docker-compose/postgresql/volumes/postgres-data/**
 !infrastructure/docker-compose/postgresql/volumes/postgres-data/**/.gitkeep
 infrastructure/docker-compose/postgresql/volumes/pgadmin-data/**
 !infrastructure/docker-compose/postgresql/volumes/pgadmin-data/**/.gitkeep
+
+# Secrets of the local Kubernetes cluster (deploy/local/create-secrets.sh)
+deploy/local/.env

@@ -1,0 +1,63 @@
+# One PostgreSQL instance for the four services (ADR-0003, rule 5), run by the CloudNativePG operator.
+# Services connect to food-ordering-db-rw:5432, database food_ordering, each with its own user.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: food-ordering-db
+  namespace: food-ordering
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:18 # same major version as the docker-compose database
+  storage:
+    size: 1Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+  bootstrap:
+    initdb:
+      database: food_ordering
+      owner: food_ordering # owns the database; the services never use it
+      # Runs once, when the cluster is created, in food_ordering as the superuser. The platform owns the users,
+      # the schemas and the grants; each service's Flyway owns what is inside its schema (it accepts an existing,
+      # empty schema). The roles are created here without login, so they can own the schemas; `managed.roles` below
+      # then gives them their login and password.
+      postInitApplicationSQL:
+        - CREATE ROLE customer_service
+        - CREATE ROLE order_service
+        - CREATE ROLE payment_service
+        - CREATE ROLE restaurant_service
+        - CREATE SCHEMA customer AUTHORIZATION customer_service
+        - CREATE SCHEMA "order" AUTHORIZATION order_service
+        - CREATE SCHEMA payment AUTHORIZATION payment_service
+        - CREATE SCHEMA restaurant AUTHORIZATION restaurant_service
+        # order-service reads restaurant.order_restaurant_m_view (until the databases are split). The view does not
+        # exist yet: restaurant-service's Flyway creates it, so grant SELECT on what restaurant_service creates later.
+        - GRANT USAGE ON SCHEMA restaurant TO order_service
+        - ALTER DEFAULT PRIVILEGES FOR ROLE restaurant_service IN SCHEMA restaurant GRANT SELECT ON TABLES TO order_service
+  managed:
+    # Login and password of each service's user, kept in sync with its Secret (created by create-secrets.sh,
+    # never in git). The same Secret gives the service its SPRING_DATASOURCE_USERNAME and _PASSWORD.
+    roles:
+      - name: customer_service
+        ensure: present
+        login: true
+        passwordSecret:
+          name: db-customer-service
+      - name: order_service
+        ensure: present
+        login: true
+        passwordSecret:
+          name: db-order-service
+      - name: payment_service
+        ensure: present
+        login: true
+        passwordSecret:
+          name: db-payment-service
+      - name: restaurant_service
+        ensure: present
+        login: true
+        passwordSecret:
+          name: db-restaurant-service
