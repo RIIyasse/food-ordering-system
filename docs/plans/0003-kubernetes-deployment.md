@@ -133,10 +133,13 @@ Documentation
       replica, `enableServiceLinks: false`.
 
 #### 6. Service manifests (`deploy/base`)
-- [ ] Per service: `Deployment` (1 replica, probes, resource requests and limits, `SPRING_PROFILES_ACTIVE=k8s`),
-      `Service`, `ConfigMap` for addresses, `Secret` reference for passwords.
-- [ ] `HTTPRoute`s for customer-service and order-service only, attached to the `food-ordering` `Gateway`.
-- [ ] `kustomization.yaml` with the image names as `images:` entries, so overlays change only the registry and tag.
+- [x] Per service: `Deployment` (1 replica, startup/liveness/readiness probes on Actuator, 250m CPU and 768 Mi
+      requested, 1 Gi limit, `SPRING_PROFILES_ACTIVE=k8s`, `BPL_JVM_THREAD_COUNT=100`), the addresses from the
+      overlay's `platform` ConfigMap (`envFrom`), the database user from `db-<service>-service`, `GROQ_API_KEY` from
+      `groq` (order-service). A `Service` only for customer-service and order-service.
+- [x] `HTTPRoute`s for customer-service (`/customers`) and order-service (`/orders`) only, attached to the
+      `food-ordering` `Gateway`.
+- [x] `kustomization.yaml` with the image names as `images:` entries, so overlays change only the registry and tag.
 
 #### 7. Local overlay and script
 - [ ] `deploy/overlays/local`: in-cluster addresses, seed data on (`SPRING_FLYWAY_LOCATIONS` with `db/seed-data`,
@@ -248,3 +251,7 @@ Decisions or findings made while implementing go here.
   namespace, and watching another one needs extra RoleBindings there. Fine for a disposable local cluster.
 - 2026-12-03, the schema registry Deployment sets `enableServiceLinks: false`: Kubernetes would otherwise add
   `SCHEMA_REGISTRY_PORT=tcp://...` for its Service, which the image reads as a setting and refuses.
+- 2026-12-03, payment-service and restaurant-service get no `Service`: nothing calls them over HTTP (the kubelet
+  calls the probes on the pod directly). Add one if a metrics scraper needs it (phase 4).
+- 2026-12-03, the `Gateway` stays in `deploy/local`, not in `deploy/base`: on GKE it differs in more than its class
+  (HTTPS listener, managed certificate). The `HTTPRoute`s in the base attach to it by name, `food-ordering`.

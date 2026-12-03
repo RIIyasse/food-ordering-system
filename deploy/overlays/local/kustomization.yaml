@@ -1,0 +1,16 @@
+# The services on the kind cluster (deploy/local): the in-cluster addresses of PostgreSQL (CloudNativePG), Kafka
+# (Strimzi) and the schema registry, and the demo rows (db/seed-data), which production never gets.
+# The Secrets come from deploy/local/create-secrets.sh. Run everything with deploy/local/up.sh.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+configMapGenerator:
+  - name: platform
+    namespace: food-ordering
+    literals:
+      - DATABASE_HOST=food-ordering-db-rw
+      - DATABASE_NAME=food_ordering
+      - KAFKA_CONFIG_BOOTSTRAP_SERVERS=kafka-kafka-bootstrap:9092
+      - KAFKA_CONFIG_SCHEMA_REGISTRY_URL=http://schema-registry:8081
+      - SPRING_FLYWAY_LOCATIONS=classpath:db/migration,classpath:db/seed-data

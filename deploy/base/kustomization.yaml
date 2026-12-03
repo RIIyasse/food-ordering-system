@@ -1,0 +1,30 @@
+# The four services, the same on every platform (ADR-0003). An overlay adds the `platform` ConfigMap (addresses of the
+# database, Kafka and the schema registry) and changes the images' registry and tag; the Secrets db-<service>-service
+# (username, password) and groq (GROQ_API_KEY) come from the platform. payment-service and restaurant-service have no
+# REST API: no Service, no route (the kubelet calls their probes on the pod).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: food-ordering
+resources:
+  - customer-service/deployment.yaml
+  - customer-service/service.yaml
+  - customer-service/httproute.yaml
+  - order-service/deployment.yaml
+  - order-service/service.yaml
+  - order-service/httproute.yaml
+  - payment-service/deployment.yaml
+  - restaurant-service/deployment.yaml
+# Images built by `./gradlew bootBuildImage` (group/name:version of each bootstrap module).
+images:
+  - name: customer-service
+    newName: com.ilyasse.foodordering/customer.service
+    newTag: 1.0.0-SNAPSHOT
+  - name: order-service
+    newName: com.ilyasse.foodordering/order.service
+    newTag: 1.0.0-SNAPSHOT
+  - name: payment-service
+    newName: com.ilyasse.foodordering/payment.service
+    newTag: 1.0.0-SNAPSHOT
+  - name: restaurant-service
+    newName: com.ilyasse.foodordering/restaurant.service
+    newTag: 1.0.0-SNAPSHOT
