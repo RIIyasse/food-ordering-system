@@ -142,12 +142,17 @@ Documentation
 - [x] `kustomization.yaml` with the image names as `images:` entries, so overlays change only the registry and tag.
 
 #### 7. Local overlay and script
-- [ ] `deploy/overlays/local`: in-cluster addresses, seed data on (`SPRING_FLYWAY_LOCATIONS` with `db/seed-data`,
-      not the `dev` profile), secrets from a git-ignored `.env`.
-- [ ] `deploy/local/up.sh`: create the cluster, install the operators, wait for them, `bootBuildImage` the four
-      services, `kind load docker-image`, `kubectl apply -k deploy/overlays/local`, wait for readiness.
-- [ ] `deploy/local/down.sh`: delete the cluster.
-- [ ] README: how to run it, and the customer → order curl check against `http://localhost`.
+- [x] `deploy/overlays/local`: the `platform` ConfigMap with the in-cluster addresses (`food-ordering-db-rw`,
+      `kafka-kafka-bootstrap:9092`, `http://schema-registry:8081`) and the seed data (`SPRING_FLYWAY_LOCATIONS` with
+      `db/seed-data`, not the `dev` profile); secrets from `create-secrets.sh` (random passwords, `.env` for Groq).
+- [x] `deploy/local/up.sh`: create the cluster, install the operators, wait for them, create the secrets, start the
+      platform and wait for it, `bootBuildImage` the four services (`SKIP_BUILD=1` to skip), `kind load docker-image`,
+      `kubectl apply -k deploy/overlays/local`, restart the Deployments that already existed, wait for the rollouts.
+      Checked from an empty machine state (no cluster) and again on the running cluster (113 s with `SKIP_BUILD=1`).
+- [x] `deploy/local/down.sh`: delete the cluster.
+- [x] README ("Run on local Kubernetes (kind)"): how to run it, and the saga check against `http://localhost`:
+      an order for the demo customer goes PENDING → PAID → APPROVED; a customer created through customer-service is
+      accepted by order-service; orders survive a restart of the services.
 
 ### Phase 2: Google Cloud foundations (Terraform, `deploy/terraform`)
 
@@ -255,3 +260,6 @@ Decisions or findings made while implementing go here.
   calls the probes on the pod directly). Add one if a metrics scraper needs it (phase 4).
 - 2026-12-03, the `Gateway` stays in `deploy/local`, not in `deploy/base`: on GKE it differs in more than its class
   (HTTPS listener, managed certificate). The `HTTPRoute`s in the base attach to it by name, `food-ordering`.
+- 2026-12-03, `up.sh` re-runs everything and restarts the services rather than checking what changed: the images keep
+  the tag `1.0.0-SNAPSHOT`, so a new image does not change the Deployment and only a restart picks it up. Phase 4
+  tags images with the commit SHA, which makes the restart unnecessary on GKE.

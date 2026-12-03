@@ -117,6 +117,42 @@ Within a couple of seconds the returned `customerId` is in `"order".customers`, 
 orders for it. After `DELETE localhost:8184/customers/{customerId}`, order-service rejects them again
 ("Customer with id ... not found").
 
+### Run on local Kubernetes (kind)
+The whole system in a local [kind](https://kind.sigs.k8s.io/) cluster, with the same images and manifests as
+production ([ADR-0003](docs/adr/0003-kubernetes-deployment.md)). Needs Docker with about 8 GB of RAM, `kind`, `kubectl`,
+`curl` and `openssl`; the docker-compose infrastructure is not used (stop it if it holds port 80).
+```
+cp deploy/local/.env.example deploy/local/.env   # optional: GROQ_API_KEY, to interpret order notes
+deploy/local/up.sh                               # about 10 minutes the first time (images, operators)
+deploy/local/down.sh                             # deletes the cluster and its data
+```
+`up.sh` creates the cluster (`deploy/local/kind-config.yaml`), installs Envoy Gateway, CloudNativePG and Strimzi,
+creates the secrets (`create-secrets.sh`: random database passwords), starts PostgreSQL, Kafka and the schema registry
+(`deploy/local/*`), builds the images, loads them into the cluster and applies `deploy/overlays/local` (the services of
+`deploy/base`, with the demo rows). Run it again after a code change: it rebuilds the images and restarts the services
+(`SKIP_BUILD=1` to reuse the images).
+
+customer-service and order-service answer on `http://localhost` (`/customers`, `/orders`); payment-service and
+restaurant-service stay inside the cluster. A whole saga, for the demo customer `user_1` (500 of credit) at
+`restaurant_1`:
+```
+curl -s -X POST localhost/orders -H 'Content-Type: application/json' -d '{
+  "customerId": "d215b5f8-0249-4dc5-89a3-51fd148cfb41", "restaurantId": "d215b5f8-0249-4dc5-89a3-51fd148cfb45",
+  "price": 100.00,
+  "items": [{"productId": "d215b5f8-0249-4dc5-89a3-51fd148cfb48", "quantity": 2, "price": 50.00, "subTotal": 100.00}],
+  "address": {"street": "street_1", "city": "Paris", "postalCode": "75001"}}'
+curl -s localhost/orders/<orderTrackingId>    # PENDING, then PAID, then APPROVED within a few seconds
+```
+The customer sync works the same way as above, with `localhost/customers` instead of `localhost:8184/customers`.
+
+Look inside the cluster:
+```
+kubectl get pods -n food-ordering
+kubectl logs -n food-ordering deploy/order-service -f          # JSON logs (k8s profile)
+kubectl exec -it -n food-ordering food-ordering-db-1 -- psql -d food_ordering   # as the postgres superuser
+kubectl exec -it -n food-ordering kafka-dual-role-0 -- bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
+```
+
 
 This project uses [Gradle](https://gradle.org/).
 To build and run the application, use the *Gradle* tool window by clicking the Gradle icon in the right-hand toolbar,
