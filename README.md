@@ -57,12 +57,18 @@ url: http://localhost:8182
 It consumes the `payment-request` topic and publishes the answers to `payment-response` through an outbox table
 (`payment.order_outbox`), sent every second by a scheduler.
 
+Every service answers `/actuator/health/liveness`, `/actuator/health/readiness` (the Kubernetes probes) and
+`/actuator/info` on its port; no other Actuator endpoint is exposed. On SIGTERM it stops taking requests and gives
+each shutdown phase up to 20 seconds to finish.
+
 ### Integration tests
 The integration tests of the bootstrap modules start their own PostgreSQL with Testcontainers: they run with
 `./gradlew build` (or `test`) when Docker is running, and are skipped otherwise. The local database (step 1) and
 Kafka are not needed.
 Each bootstrap module also has a restart test (`*RestartIT`, tag `restart`): it starts the service twice on the same
 database and checks that the data written before the restart is still there.
+And a health test (`*HealthEndpointsIT`): the running service answers the Kubernetes probes and `/actuator/info`, and
+keeps the other Actuator endpoints off the web.
 ```
 ./gradlew :order-service:order-bootstrap:test :payment-service:payment-bootstrap:test :restaurant-service:restaurant-bootstrap:test :customer-service:customer-bootstrap:test
 ```
@@ -75,7 +81,7 @@ database and checks that the data written before the restart is still there.
 - Demo rows go in `db/seed-data/R__seed_data.sql` (`ON CONFLICT (id) DO NOTHING`); Flyway runs it again only when the
   file changes. Rows production needs too go in a `V` migration.
 - A new service adds its own restart test: a `*RestartIT` subclass of `RestartKeepsDataIT` (`common:common-test`) in its
-  bootstrap module.
+  bootstrap module, and a `*HealthEndpointsIT` subclass of `HealthEndpointsIT`.
 
 ### Check the customer sync end to end
 With the infrastructure and the four services running:

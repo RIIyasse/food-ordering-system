@@ -1,5 +1,20 @@
 server:
   port: 8182
+  # On SIGTERM (pod deleted, rolling update), stop taking requests and let the running ones finish.
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # Only what Kubernetes and the operators need; the other endpoints (env, beans, ...) stay off the web.
+        include: health, info
+  endpoint:
+    health:
+      # /actuator/health/liveness and /actuator/health/readiness. Spring Boot adds them on its own on Kubernetes;
+      # enabled here so they also answer locally and in the tests.
+      probes:
+        enabled: true
 
 logging:
   level:
@@ -13,6 +28,10 @@ payment-service:
   outbox-scheduler-initial-delay: 1000
 
 spring:
+  lifecycle:
+    # Upper bound for each shutdown phase (web server, Kafka listeners, schedulers). Below the 30s Kubernetes
+    # terminationGracePeriodSeconds, so the pod stops on its own before it is killed.
+    timeout-per-shutdown-phase: 20s
   jpa:
     open-in-view: false
     # Flyway owns the schema; Hibernate only checks that the entities match it and fails the startup otherwise.

@@ -6,6 +6,7 @@ import com.ilyasse.foodordering.application.log.Loggable
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.ResponseStatus
+import org.springframework.web.servlet.resource.NoResourceFoundException
 
 abstract class GlobalExceptionHandler : Loggable {
 
@@ -17,6 +18,18 @@ abstract class GlobalExceptionHandler : Loggable {
         return ErrorDTO(
             reason = HttpStatus.INTERNAL_SERVER_ERROR.reasonPhrase,
             message = "Unexpected error!",
+        )
+    }
+
+    // No controller or resource for the URL (a typo, a scanner, an Actuator endpoint left off the web): a 404, not a
+    // 500, and nothing to log at ERROR.
+    @ExceptionHandler(NoResourceFoundException::class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    fun handleNoResourceFoundException(exception: NoResourceFoundException): ErrorDTO {
+        logger.debug(exception.message)
+        return ErrorDTO(
+            reason = HttpStatus.NOT_FOUND.reasonPhrase,
+            message = "No resource at this URL",
         )
     }
 

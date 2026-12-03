@@ -12,12 +12,14 @@ dependencies {
     implementation(projects.paymentService.paymentApplication)
     implementation(projects.paymentService.adapters.paymentAdapterPersistence)
     implementation(projects.paymentService.adapters.paymentAdapterMessaging)
-    implementation(libs.springBootStarter)
+    // No REST API, but the Kubernetes probes call the Actuator health endpoints over HTTP: they need a web server.
+    implementation(libs.springBootStarterWeb)
     implementation(libs.springBootStarterDataJpa)    // @EnableJpaRepositories, @EntityScan, Hibernate, HikariCP
     implementation(libs.kotlinReflect)               // required by Spring for Kotlin classes (constructor binding, ...)
     runtimeOnly(libs.postgresql)                     // JDBC driver for spring.datasource
     implementation(libs.springBootStarterFlyway)     // runs db/migration at startup, before Hibernate validates the schema
     runtimeOnly(libs.flywayDatabasePostgresql)       // Flyway's PostgreSQL support
+    implementation(libs.springBootStarterActuator)   // /actuator/health/liveness and /readiness for the Kubernetes probes, /actuator/info
 
     testImplementation(libs.springBootStarterTest)        // @SpringBootTest, @MockitoBean, @MockitoSpyBean, JUnit, AssertJ
     testImplementation(libs.mockitoKotlin)                // doAnswer { }.whenever(...)
@@ -36,6 +38,14 @@ tasks.test {
     // Load Mockito as an agent at JVM start instead of letting it attach itself at runtime (see order-application).
     jvmArgs("-javaagent:${mockitoAgent.asPath}")
     jvmArgs("-Xshare:off")
+}
+
+// META-INF/build-info.properties: /actuator/info shows the service's name and version. No build time, so the jar
+// stays the same from one build to the next (up-to-date checks, build cache).
+springBoot {
+    buildInfo {
+        excludes = setOf("time")
+    }
 }
 
 // The dev profile adds the demo rows of db/seed-data (application-dev.yml).

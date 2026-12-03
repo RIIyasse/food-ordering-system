@@ -4,7 +4,7 @@ title: Run the services on local Kubernetes (kind), then deploy them to GKE
 implements: ../adr/0003-kubernetes-deployment.md
 status: in-progress
 created: 2026-12-01
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
 # PLAN-0003: Run the services on local Kubernetes, then on GKE
@@ -69,9 +69,15 @@ Documentation
       `init-order-schema.sql`.
 
 #### 2. Actuator and graceful shutdown
-- [ ] Add `spring-boot-starter-actuator` to each bootstrap module.
-- [ ] Expose only `health` (with the `liveness` and `readiness` groups) and `info`.
-- [ ] `server.shutdown: graceful` and a `spring.lifecycle.timeout-per-shutdown-phase`.
+- [x] Add `spring-boot-starter-actuator` to each bootstrap module, and `spring-boot-starter-web` to payment-service and
+      restaurant-service (no REST API, but the probes need an HTTP server).
+- [x] Expose only `health` (with the `liveness` and `readiness` groups, `probes.enabled` so they also answer outside
+      Kubernetes) and `info` (build info from `springBoot.buildInfo`, without the build time).
+- [x] `server.shutdown: graceful` and `spring.lifecycle.timeout-per-shutdown-phase: 20s` (below the default 30s
+      `terminationGracePeriodSeconds`).
+- [x] `GlobalExceptionHandler` answers 404 for an unknown URL (`NoResourceFoundException`) instead of 500.
+- [x] Health test per service (`*HealthEndpointsIT`, on a shared `HealthEndpointsIT` in `common:common-test`): the
+      probes and `info` answer 200, `env` and `beans` answer 404.
 
 #### 3. Configuration from the environment
 - [ ] A `k8s` profile per service (`application-k8s.yml`): `show-sql: false`, INFO logging, JSON logs.

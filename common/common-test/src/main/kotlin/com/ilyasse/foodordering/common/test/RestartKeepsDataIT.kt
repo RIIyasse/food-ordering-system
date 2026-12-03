@@ -4,7 +4,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
-import org.springframework.boot.builder.SpringApplicationBuilder
 import org.springframework.context.ConfigurableApplicationContext
 import org.testcontainers.DockerClientFactory
 import org.testcontainers.postgresql.PostgreSQLContainer
@@ -40,37 +39,23 @@ abstract class RestartKeepsDataIT(
     fun `a restart keeps the data`() {
         assumeTrue(DockerClientFactory.instance().isDockerAvailable, "Docker is not running")
 
-        PostgreSQLContainer("postgres:18-alpine")
-            // Same connection settings as application.yml: the service's schema, and the enum columns bound as text.
-            .withUrlParam("currentSchema", schema)
-            .withUrlParam("stringtype", "unspecified")
-            .use { database ->
-                database.start() // the database (PostgreSQL in Docker), empty
+        serviceDatabase(schema).use { database ->
+            database.start() // the database (PostgreSQL in Docker), empty
 
-                val id = UUID.randomUUID()
+            val id = UUID.randomUUID()
 
-                // First run: Flyway creates the schema, then one row is written. Closing the application stops it.
-                runSpringBootApplication(withDatabase = database).use { insertRow(database, id) }
+            // First run: Flyway creates the schema, then one row is written. Closing the application stops it.
+            runSpringBootApplication(withDatabase = database).use { insertRow(database, id) }
 
-                // Second run on the same database: the restart.
-                runSpringBootApplication(withDatabase = database).use {
-                    assertThat(rowCount(database, id)).describedAs("rows with id %s after the restart", id).isEqualTo(1)
-                }
+            // Second run on the same database: the restart.
+            runSpringBootApplication(withDatabase = database).use {
+                assertThat(rowCount(database, id)).describedAs("rows with id %s after the restart", id).isEqualTo(1)
             }
+        }
     }
 
-    /** Runs the service's whole Spring Boot application (Flyway, Hibernate, web server) on [withDatabase]. */
     private fun runSpringBootApplication(withDatabase: PostgreSQLContainer): ConfigurableApplicationContext =
-        // Command-line arguments: they win over application.yml (builder properties would not).
-        SpringApplicationBuilder(application).run(
-            "--spring.datasource.url=${withDatabase.jdbcUrl}",
-            "--spring.datasource.username=${withDatabase.username}",
-            "--spring.datasource.password=${withDatabase.password}",
-            "--spring.flyway.locations=$flywayLocations",
-            "--spring.jpa.show-sql=false",
-            "--server.port=0",
-            *extraArguments.toTypedArray(),
-        )
+        runServiceApplication(application, withDatabase, flywayLocations, extraArguments)
 
     private fun insertRow(database: PostgreSQLContainer, id: UUID) {
         database.createConnection("").use { connection ->
