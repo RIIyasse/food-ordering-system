@@ -123,10 +123,14 @@ Documentation
       order-service's read access to the restaurant schema; `managed.roles` gives the roles their login and password.
 - [x] `deploy/local/create-secrets.sh`: `db-<service>-service` Secrets (basic-auth, random password, kept when they
       exist) and `groq` (`GROQ_API_KEY` from the git-ignored `deploy/local/.env`).
-- [ ] Install the Strimzi operator (pinned version).
-- [ ] Strimzi `Kafka` in KRaft mode (1 broker locally to save RAM) and `KafkaTopic`s: `payment-request`,
-      `payment-response`, `restaurant-approval-request`, `restaurant-approval-response`, `customer`.
-- [ ] Confluent Schema Registry `Deployment` and `Service`.
+- [x] Strimzi 1.3.1 (`strimzi-cluster-operator-1.3.1.yaml`, installed in `food-ordering`: it watches its own
+      namespace) and `deploy/local/kafka`: `Kafka` `kafka` (Kafka 4.3.2, KRaft) with one `KafkaNodePool` node that is
+      both controller and broker (512 MB heap), plain listener `kafka-kafka-bootstrap:9092`, internal topics with one
+      replica.
+- [x] `KafkaTopic`s with 3 partitions and 1 replica: `payment-request`, `payment-response`,
+      `restaurant-approval-request`, `restaurant-approval-response`, `customer`.
+- [x] Confluent Schema Registry 8.4.1 `Deployment` and `Service` (`http://schema-registry:8081`), `_schemas` with one
+      replica, `enableServiceLinks: false`.
 
 #### 6. Service manifests (`deploy/base`)
 - [ ] Per service: `Deployment` (1 replica, probes, resource requests and limits, `SPRING_PROFILES_ACTIVE=k8s`),
@@ -240,3 +244,7 @@ Decisions or findings made while implementing go here.
   lets order-service read the view restaurant-service's Flyway creates later. A grant in a restaurant-service migration
   would name a user that does not exist on docker compose (everything runs as `postgres` there). Cloud SQL (phase 2)
   needs the same SQL. Users are `<service>_service`: `order` is a reserved word.
+- 2026-12-03, the Strimzi operator runs in `food-ordering`, next to the Kafka cluster: by default it watches only its own
+  namespace, and watching another one needs extra RoleBindings there. Fine for a disposable local cluster.
+- 2026-12-03, the schema registry Deployment sets `enableServiceLinks: false`: Kubernetes would otherwise add
+  `SCHEMA_REGISTRY_PORT=tcp://...` for its Service, which the image reads as a setting and refuses.

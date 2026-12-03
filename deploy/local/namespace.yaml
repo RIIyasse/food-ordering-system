@@ -1,5 +1,5 @@
-# Namespace of the application and of its data stores (PostgreSQL, Kafka, schema registry). The operators and Envoy
-# Gateway run in their own namespaces.
+# Namespace of the application and of its data stores (PostgreSQL, Kafka, schema registry). Envoy Gateway and
+# CloudNativePG run in their own namespaces; the Strimzi operator runs here, since it watches only its own namespace.
 apiVersion: v1
 kind: Namespace
 metadata:
