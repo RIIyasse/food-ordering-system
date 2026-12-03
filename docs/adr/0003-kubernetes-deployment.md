@@ -1,11 +1,11 @@
 ---
 id: ADR-0003
 title: Run the services on Kubernetes, locally on kind and in production on GKE, from one set of Kustomize manifests
-status: proposed
+status: accepted
 services: [customer-service, order-service, payment-service, restaurant-service]
 plan: ../plans/0003-kubernetes-deployment.md
 created: 2026-12-01
-updated: 2026-12-01
+updated: 2026-12-03
 supersedes: —
 superseded-by: —
 ---
@@ -43,7 +43,8 @@ Constraints:
 
 Package the services as Kubernetes workloads described with **Kustomize**: a `deploy/base` shared by an
 `overlays/local` (a **kind** cluster, with PostgreSQL and Kafka run by operators inside it) and an `overlays/gcp`
-(**GKE Autopilot**, with **Cloud SQL** and managed services). Before either, make the services safe to restart and to
+(**GKE Autopilot**, with **Cloud SQL** and managed services). Traffic enters through the **Gateway API** on both:
+Envoy Gateway on kind, GKE's Gateway controller on GCP. Before either, make the services safe to restart and to
 replicate.
 
 ### Diagram
@@ -55,7 +56,7 @@ flowchart LR
     end
 
     subgraph local[overlays/local: kind]
-        LI[ingress-nginx] --> LCS[customer-service]
+        LI[Envoy Gateway] --> LCS[customer-service]
         LI --> LOS[order-service]
         LPS[payment-service]
         LRS[restaurant-service]
@@ -84,7 +85,8 @@ Rules that come with this decision:
 2. **Health is visible**: Actuator liveness and readiness probes, and graceful shutdown, on every service.
 3. **Configuration from the environment**: a `k8s` Spring profile plus environment variables (Spring's relaxed
    binding) set by the overlays. No address of the platform is hard-coded in `application.yml`.
-4. **One replica per service until the relays claim their rows** (`SELECT ... FOR UPDATE SKIP LOCKED` or ShedLock).
+4. **Several replicas are safe**: the outbox relays claim their rows (`SELECT ... FOR UPDATE SKIP LOCKED`) and
+   order-service ignores customer events older than the version it holds. The manifests start with one replica.
 5. **One PostgreSQL instance, one schema and one database user per service**, while order-service still reads the
    restaurant view.
 6. **Only customer-service and order-service are exposed** outside the cluster; payment-service and
@@ -102,6 +104,8 @@ Rules that come with this decision:
 | | Helm chart | Rejected (for now) | Templating is more than this needs; worth it only if the chart is published or heavily parameterized. |
 | Local PostgreSQL | **CloudNativePG** operator | **Chosen** | Declarative cluster, users and backups; same manifest style as the rest. |
 | | Bitnami chart | Rejected | Works, but less declarative for users and schemas. |
+| Local entry point | **Envoy Gateway** (Gateway API) | **Chosen** | Same `HTTPRoute`s as GKE's Gateway controller; maintained. |
+| | ingress-nginx (`Ingress`) | Rejected | Retired by the Kubernetes project in March 2026: no more fixes, security ones included. |
 | Local Kafka | **Strimzi** (KRaft) + Confluent Schema Registry | **Chosen** | Topics become `KafkaTopic` resources instead of the compose `init-kafka` script. |
 | GCP compute | **GKE Autopilot** | **Chosen** | No nodes to manage, pay per pod. |
 | | GKE Standard | Rejected | Node pools to size and upgrade, for no need of this project. |
@@ -124,7 +128,7 @@ Rules that come with this decision:
 - Two operators (CloudNativePG, Strimzi) to learn for the local cluster.
 - The local cluster is heavy: 3 Kafka brokers, the schema registry, PostgreSQL and 4 JVM services need several GB of
   RAM. The local overlay may run a single broker.
-- One replica per service until the relays claim their rows: no horizontal scaling yet.
+- No autoscaling yet: the replica count is set by hand in the manifests.
 - One shared PostgreSQL instance keeps the coupling between order-service and the restaurant schema.
 - Cloud SQL, GKE and managed Kafka have a running cost even when idle.
 

@@ -11,7 +11,7 @@ updated: 2026-12-03
 
 Implements [ADR-0003](../adr/0003-kubernetes-deployment.md).
 
-Order: phase 0 (tasks 1–3), phase 1, then task 4 of phase 0, phases 2 and 3, phase 4.
+Order: phase 0, phase 1, phases 2 and 3, phase 4.
 
 ## Tasks
 
@@ -112,8 +112,12 @@ Documentation
 ### Phase 1: local Kubernetes (kind)
 
 #### 5. Cluster and platform
-- [ ] `deploy/local/kind-config.yaml` (ports 80/443 mapped for the ingress).
-- [ ] Install ingress-nginx, the CloudNativePG operator and the Strimzi operator (pinned versions).
+- [x] `deploy/local/kind-config.yaml`: cluster `food-ordering`, the laptop's 80/443 (127.0.0.1 only) mapped to the
+      node's 30080/30443.
+- [x] Envoy Gateway v1.10.0 (`install.yaml`, server-side apply) and `deploy/local/envoy-gateway`: an `EnvoyProxy`
+      putting the proxy behind a NodePort Service on 30080, the `envoy` `GatewayClass`, and the `food-ordering`
+      `Gateway` (HTTP on 80) in the `food-ordering` namespace. `curl localhost` answers 404 (no route yet).
+- [ ] Install the CloudNativePG operator and the Strimzi operator (pinned versions).
 - [ ] PostgreSQL `Cluster`: one instance, one database, one user and schema per service.
 - [ ] Strimzi `Kafka` in KRaft mode (1 broker locally to save RAM) and `KafkaTopic`s: `payment-request`,
       `payment-response`, `restaurant-approval-request`, `restaurant-approval-response`, `customer`.
@@ -122,7 +126,7 @@ Documentation
 #### 6. Service manifests (`deploy/base`)
 - [ ] Per service: `Deployment` (1 replica, probes, resource requests and limits, `SPRING_PROFILES_ACTIVE=k8s`),
       `Service`, `ConfigMap` for addresses, `Secret` reference for passwords.
-- [ ] `Ingress` for customer-service and order-service only.
+- [ ] `HTTPRoute`s for customer-service and order-service only, attached to the `food-ordering` `Gateway`.
 - [ ] `kustomization.yaml` with the image names as `images:` entries, so overlays change only the registry and tag.
 
 #### 7. Local overlay and script
@@ -131,7 +135,7 @@ Documentation
 - [ ] `deploy/local/up.sh`: create the cluster, install the operators, wait for them, `bootBuildImage` the four
       services, `kind load docker-image`, `kubectl apply -k deploy/overlays/local`, wait for readiness.
 - [ ] `deploy/local/down.sh`: delete the cluster.
-- [ ] README: how to run it, and the customer → order curl check against the ingress.
+- [ ] README: how to run it, and the customer → order curl check against `http://localhost`.
 
 ### Phase 2: Google Cloud foundations (Terraform, `deploy/terraform`)
 
@@ -219,3 +223,10 @@ Decisions or findings made while implementing go here.
 - 2026-12-03, JSON logs in the Elastic Common Schema: Cloud Logging reads the JSON fields but takes the severity from
   a `severity` field, not ECS's `log.level`. Phase 4 (task 11) maps it (`logging.structured.json.rename`, or a custom
   format) so GKE shows warnings and errors with their level.
+- 2026-12-03, Envoy Gateway instead of ingress-nginx: ingress-nginx was retired in March 2026. Envoy Gateway
+  implements the Gateway API, which GKE's Gateway controller also does, so the `HTTPRoute`s are the same on both
+  platforms and only the `GatewayClass` changes.
+- 2026-12-03, kind has no load balancer: the `EnvoyProxy` makes the proxy's Service a NodePort with a fixed port (30080),
+  the one `kind-config.yaml` maps to the laptop's port 80. Its patch merges by `port`, so it lists only the ports the
+  `Gateway` has a listener for: 443 → 30443 comes with an HTTPS listener (a patched port without a listener makes
+  the Service invalid). The mappings listen on 127.0.0.1 only, so other machines on the network cannot reach them.
