@@ -19,7 +19,9 @@ data class PaymentOutboxMessage(
     var orderStatus: OrderStatus,
     var outboxStatus: OutboxStatus,
     val version: Int = 0,
-    var processedAt: ZonedDateTime? = null
+    var processedAt: ZonedDateTime? = null,
+    // [attempts] counts the sends tried so far (see OutboxRelayProperties.maxAttempts).
+    var attempts: Int = 0,
 )
 
 /** Moves the row with the saga: a saga step calls it after it changed the order. */

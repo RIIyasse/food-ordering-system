@@ -25,40 +25,33 @@ class CustomerOutboxRelayTest {
     private val relay = CustomerOutboxRelay(
         CustomerOutbox(customerOutboxRepository),
         publisher,
-        OutboxRelayProperties(batchSize = 50, sendTimeout = Duration.ofMillis(200)),
+        OutboxRelayProperties(batchSize = 50, sendTimeout = Duration.ofMillis(200), maxAttempts = 3),
     )
 
     @Test
     fun `sends the claimed messages oldest first and records what the message bus answered`() {
         val sent = message()
         val refused = message()
-        val notSent = message()
-        whenever(customerOutboxRepository.claim(OutboxStatus.STARTED, 50)).thenReturn(listOf(sent, refused, notSent))
+        whenever(customerOutboxRepository.claim(OutboxStatus.STARTED, 50)).thenReturn(listOf(sent, refused))
         whenever(customerOutboxRepository.save(any())).thenAnswer { it.arguments[0] }
-        // The bus accepts the first event and refuses the second; the third could not be sent at all.
+        // The bus accepts the first event and refuses the second.
         whenever(publisher.publish(any())).thenAnswer {
-            CompletableFuture.completedFuture(
-                when (it.arguments[0]) {
-                    sent -> OutboxStatus.COMPLETED
-                    refused -> OutboxStatus.FAILED
-                    else -> OutboxStatus.STARTED
-                }
-            )
+            CompletableFuture.completedFuture(if (it.arguments[0] == sent) OutboxStatus.COMPLETED else OutboxStatus.FAILED)
         }
 
         relay.processOutboxMessage()
 
-        val published = argumentCaptor<CustomerOutboxMessage>().apply { verify(publisher, times(3)).publish(capture()) }
-        assertThat(published.allValues).containsExactly(sent, refused, notSent)
-        // The message that was not sent stays STARTED, untouched, for the next run.
-        val saved = argumentCaptor<CustomerOutboxMessage>().apply { verify(customerOutboxRepository, times(2)).save(capture()) }
-        assertThat(saved.allValues.map { it.id to it.outboxStatus })
-            .containsExactly(sent.id to OutboxStatus.COMPLETED, refused.id to OutboxStatus.FAILED)
-        assertThat(saved.allValues).allSatisfy { assertThat(it.processedAt).isNotNull() }
+        val published = argumentCaptor<CustomerOutboxMessage>().apply { verify(publisher, times(2)).publish(capture()) }
+        assertThat(published.allValues).containsExactly(sent, refused)
+        // The refused event stays STARTED, with one attempt, for the next run.
+        assertThat(saved(times = 2).map { Triple(it.id, it.outboxStatus, it.attempts) }).containsExactly(
+            Triple(sent.id, OutboxStatus.COMPLETED, 1),
+            Triple(refused.id, OutboxStatus.STARTED, 1),
+        )
     }
 
     @Test
-    fun `a message not acknowledged within the send timeout is FAILED`() {
+    fun `a message not acknowledged within the send timeout is sent again on the next run`() {
         val message = message()
         whenever(customerOutboxRepository.claim(OutboxStatus.STARTED, 50)).thenReturn(listOf(message))
         whenever(customerOutboxRepository.save(any())).thenAnswer { it.arguments[0] }
@@ -66,8 +59,19 @@ class CustomerOutboxRelayTest {
 
         relay.processOutboxMessage()
 
-        val saved = argumentCaptor<CustomerOutboxMessage>().apply { verify(customerOutboxRepository).save(capture()) }
-        assertThat(saved.firstValue.outboxStatus).isEqualTo(OutboxStatus.FAILED)
+        assertThat(saved().single().let { it.outboxStatus to it.attempts }).isEqualTo(OutboxStatus.STARTED to 1)
+    }
+
+    @Test
+    fun `a message refused on its last allowed attempt is FAILED`() {
+        val message = message().copy(attempts = 2)
+        whenever(customerOutboxRepository.claim(OutboxStatus.STARTED, 50)).thenReturn(listOf(message))
+        whenever(customerOutboxRepository.save(any())).thenAnswer { it.arguments[0] }
+        whenever(publisher.publish(any())).thenReturn(CompletableFuture.completedFuture(OutboxStatus.FAILED))
+
+        relay.processOutboxMessage()
+
+        assertThat(saved().single().let { it.outboxStatus to it.attempts }).isEqualTo(OutboxStatus.FAILED to 3)
     }
 
     @Test
@@ -78,6 +82,11 @@ class CustomerOutboxRelayTest {
 
         verify(publisher, never()).publish(any())
     }
+
+    private fun saved(times: Int = 1): List<CustomerOutboxMessage> =
+        argumentCaptor<CustomerOutboxMessage>().apply { verify(customerOutboxRepository, times(times)).save(capture()) }
+            .allValues
+            .onEach { assertThat(it.processedAt).isNotNull() }
 
     private fun message() = CustomerOutboxMessage(
         id = UUID.randomUUID(),

@@ -17,6 +17,7 @@ class RestaurantApprovalOutboxDataAccessMapper {
         sagaStatus = message.sagaStatus,
         orderStatus = message.orderStatus,
         outboxStatus = message.outboxStatus,
+        attempts = message.attempts,
         version = message.version,
     )
 
@@ -30,6 +31,7 @@ class RestaurantApprovalOutboxDataAccessMapper {
         sagaStatus = entity.sagaStatus,
         orderStatus = entity.orderStatus,
         outboxStatus = entity.outboxStatus,
+        attempts = entity.attempts,
         version = entity.version,
     )
 }

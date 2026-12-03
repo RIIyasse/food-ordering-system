@@ -15,9 +15,8 @@ import java.util.concurrent.CompletableFuture
  * Sends the events of the customer outbox to the customer topic, keyed by the customer id: all the events of one
  * customer go to the same partition, so the consumers read them in the order they were sent.
  *
- * The future completes with COMPLETED once Kafka acknowledges the record, FAILED if it does not. If building or
- * sending the record throws, it completes with STARTED: the message stays STARTED and the relay sends it again on its
- * next run.
+ * The future completes with COMPLETED once Kafka acknowledges the record, FAILED if it does not, or if building or
+ * sending the record throws: the relay counts the attempt and sends the event again on its next run.
  */
 @Component
 class CustomerEventKafkaPublisher(
@@ -45,7 +44,7 @@ class CustomerEventKafkaPublisher(
             }
         } catch (e: Exception) {
             logger.error("Could not send the event of customer id: {} to topic: {}", payload.customerId, topicName, e)
-            CompletableFuture.completedFuture(OutboxStatus.STARTED)
+            CompletableFuture.completedFuture(OutboxStatus.FAILED)
         }
     }
 }

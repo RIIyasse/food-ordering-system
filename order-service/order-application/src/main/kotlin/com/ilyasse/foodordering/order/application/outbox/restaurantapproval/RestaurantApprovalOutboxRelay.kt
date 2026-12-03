@@ -5,6 +5,7 @@ import com.ilyasse.foodordering.outbox.OutboxRelayProperties
 import com.ilyasse.foodordering.outbox.OutboxScheduler
 import com.ilyasse.foodordering.outbox.OutboxStatus
 import com.ilyasse.foodordering.outbox.awaitSends
+import com.ilyasse.foodordering.outbox.nextAttempt
 import com.ilyasse.foodordering.saga.SagaStatus
 import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Scheduled
@@ -18,7 +19,8 @@ import org.springframework.transaction.annotation.Transactional
  * skips them), sends them together, waits for Kafka's acknowledgements (`outbox-relay.send-timeout`) and records the
  * results before committing. Two instances never send the same row, and a sent row is never STARTED again. If the
  * instance stops before the commit, the rows are STARTED again and the next run, on any instance, sends them: the
- * consumers are idempotent.
+ * consumers are idempotent. A row Kafka does not acknowledge stays STARTED and is sent again on the next run, until
+ * `outbox-relay.max-attempts` sends have failed: it is then FAILED, for someone to look at.
  */
 @Component
 class RestaurantApprovalOutboxRelay(
@@ -42,11 +44,19 @@ class RestaurantApprovalOutboxRelay(
         logger.info("{} of {} RestaurantApprovalOutboxMessage sent to message bus", results.count { it.second == OutboxStatus.COMPLETED }, messages.size)
     }
 
-    /** Records whether the message reached the message bus. STARTED (not sent at all) leaves the row as it is. */
+    /**
+     * Records the result of one send ([outboxStatus]: COMPLETED or FAILED). A failed send leaves the row STARTED, with
+     * one more attempt, for the next run; after `outbox-relay.max-attempts` the row is FAILED and no longer sent.
+     */
     fun updateOutboxStatus(restaurantApprovalOutboxMessage: RestaurantApprovalOutboxMessage, outboxStatus: OutboxStatus) {
-        if (outboxStatus == OutboxStatus.STARTED) return
-        restaurantApprovalOutboxMessage.outboxStatus = outboxStatus
+        val next = nextAttempt(outboxStatus, restaurantApprovalOutboxMessage.attempts, outboxRelayProperties.maxAttempts)
+        restaurantApprovalOutboxMessage.outboxStatus = next.outboxStatus
+        restaurantApprovalOutboxMessage.attempts = next.attempts
         restaurantApprovalOutbox.save(restaurantApprovalOutboxMessage)
-        logger.info("RestaurantApprovalOutboxMessage is updated with outbox status {}", outboxStatus.name)
+        if (next.outboxStatus == OutboxStatus.FAILED) {
+            logger.error("RestaurantApprovalOutboxMessage {} not sent after {} attempts: FAILED, the relay stops sending it", restaurantApprovalOutboxMessage.id, next.attempts)
+        } else {
+            logger.info("RestaurantApprovalOutboxMessage {} is updated with outbox status {} after {} attempts", restaurantApprovalOutboxMessage.id, next.outboxStatus, next.attempts)
+        }
     }
 }

@@ -114,6 +114,22 @@ class CustomerOutboxIT {
 
             assertThat(outboxStatuses(customerId)).containsExactly(OutboxStatus.COMPLETED)
         }
+
+        @Test
+        fun `the relay sends a refused event again on its next run, and counts the attempts`() {
+            val customerId = createCustomer()
+            // The bus refuses the event once, then accepts it.
+            whenever(customerEventPublisher.publish(any())).thenReturn(
+                CompletableFuture.completedFuture(OutboxStatus.FAILED),
+                CompletableFuture.completedFuture(OutboxStatus.COMPLETED),
+            )
+
+            customerOutboxRelay.processOutboxMessage()
+            assertThat(outboxRows(customerId)).containsExactly(OutboxStatus.STARTED to 1)
+
+            customerOutboxRelay.processOutboxMessage()
+            assertThat(outboxRows(customerId)).containsExactly(OutboxStatus.COMPLETED to 2)
+        }
     }
 
     @Nested
@@ -187,6 +203,12 @@ class CustomerOutboxIT {
     private fun customerIdsWithUsername(username: String): List<UUID> =
         jdbcClient.sql("SELECT id FROM customer.customers WHERE username = ?").param(username)
             .query(UUID::class.java).list().filterNotNull()
+
+    private fun outboxRows(customerId: UUID): List<Pair<OutboxStatus, Int>> =
+        jdbcClient.sql("SELECT outbox_status, attempts FROM customer.customer_outbox WHERE payload ->> 'customerId' = ?")
+            .param(customerId.toString())
+            .query { row, _ -> OutboxStatus.valueOf(row.getString("outbox_status")) to row.getInt("attempts") }
+            .list()
 
     private fun outboxStatuses(customerId: UUID): List<OutboxStatus> =
         jdbcClient.sql("SELECT outbox_status FROM customer.customer_outbox WHERE payload ->> 'customerId' = ? ORDER BY created_at")

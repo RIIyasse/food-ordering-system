@@ -33,6 +33,8 @@ class RestaurantApprovalOutboxEntity(
     var orderStatus: OrderStatus,
     @Enumerated(EnumType.STRING)
     var outboxStatus: OutboxStatus,
+    // Sends tried so far: the relay stops at outbox-relay.max-attempts.
+    var attempts: Int,
     // Optimistic lock: an update made from a stale copy of the row fails instead of overwriting it.
     @Version
     var version: Int,

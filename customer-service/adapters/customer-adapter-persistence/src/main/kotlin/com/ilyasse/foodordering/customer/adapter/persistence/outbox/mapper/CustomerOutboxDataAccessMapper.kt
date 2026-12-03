@@ -15,6 +15,7 @@ class CustomerOutboxDataAccessMapper {
         processedAt = message.processedAt?.toJavaInstant(),
         payload = message.payload,
         outboxStatus = message.outboxStatus,
+        attempts = message.attempts,
         version = message.version,
     )
 
@@ -24,6 +25,7 @@ class CustomerOutboxDataAccessMapper {
         processedAt = entity.processedAt?.toKotlinInstant(),
         payload = entity.payload,
         outboxStatus = entity.outboxStatus,
+        attempts = entity.attempts,
         version = entity.version,
     )
 }

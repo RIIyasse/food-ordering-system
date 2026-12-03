@@ -19,4 +19,5 @@ data class OrderOutboxMessage(
     val approvalStatus: OrderApprovalStatus,
     val outboxStatus: OutboxStatus,
     val version: Int = 0,
+    val attempts: Int = 0,
 )

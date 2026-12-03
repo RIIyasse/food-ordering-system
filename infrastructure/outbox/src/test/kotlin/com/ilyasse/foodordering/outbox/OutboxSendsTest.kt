@@ -39,3 +39,24 @@ class OutboxSendsTest {
         assertThat(elapsed).isLessThan(Duration.ofSeconds(1))
     }
 }
+
+class NextAttemptTest {
+
+    @Test
+    fun `a send Kafka acknowledged completes the row`() {
+        assertThat(nextAttempt(OutboxStatus.COMPLETED, attempts = 3, maxAttempts = 10))
+            .isEqualTo(OutboxAttempt(OutboxStatus.COMPLETED, 4))
+    }
+
+    @Test
+    fun `a failed send leaves the row STARTED for the next run, with one more attempt`() {
+        assertThat(nextAttempt(OutboxStatus.FAILED, attempts = 0, maxAttempts = 10))
+            .isEqualTo(OutboxAttempt(OutboxStatus.STARTED, 1))
+    }
+
+    @Test
+    fun `the last allowed attempt that fails makes the row FAILED`() {
+        assertThat(nextAttempt(OutboxStatus.FAILED, attempts = 9, maxAttempts = 10))
+            .isEqualTo(OutboxAttempt(OutboxStatus.FAILED, 10))
+    }
+}

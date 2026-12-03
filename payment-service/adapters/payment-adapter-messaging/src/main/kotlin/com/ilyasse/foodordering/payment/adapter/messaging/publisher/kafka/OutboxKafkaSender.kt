@@ -13,8 +13,8 @@ private val logger = LoggerFactory.getLogger("com.ilyasse.foodordering.payment.a
  * Sends the record of one outbox message to [topicName], keyed by [sagaId]. The future completes with COMPLETED once
  * Kafka acknowledges the record, FAILED if it does not.
  *
- * If [buildRecord] or the send itself throws (the schema registry is down, ...), it completes with STARTED: the
- * message was not sent, it stays STARTED in the outbox and the relay sends it again on its next run.
+ * If [buildRecord] or the send itself throws (the schema registry is down, ...), it completes with FAILED too: the
+ * relay counts the attempt and sends the message again on its next run.
  */
 internal fun <V : SpecificRecordBase> KafkaProducer<String, V>.sendOutboxMessage(
     topicName: String,
@@ -37,5 +37,5 @@ internal fun <V : SpecificRecordBase> KafkaProducer<String, V>.sendOutboxMessage
         }
     } catch (e: Exception) {
         logger.error("Could not send the outbox message with saga id: {} to topic: {}", sagaId, topicName, e)
-        CompletableFuture.completedFuture(OutboxStatus.STARTED)
+        CompletableFuture.completedFuture(OutboxStatus.FAILED)
     }

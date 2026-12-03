@@ -19,7 +19,9 @@ data class RestaurantApprovalOutboxMessage(
     var sagaStatus: SagaStatus,
     var orderStatus: OrderStatus,
     var outboxStatus: OutboxStatus,
-    val version: Int = 0
+    val version: Int = 0,
+    // [attempts] counts the sends tried so far (see OutboxRelayProperties.maxAttempts).
+    var attempts: Int = 0,
 )
 
 /** Moves the row with the saga: a saga step calls it after it changed the order. */

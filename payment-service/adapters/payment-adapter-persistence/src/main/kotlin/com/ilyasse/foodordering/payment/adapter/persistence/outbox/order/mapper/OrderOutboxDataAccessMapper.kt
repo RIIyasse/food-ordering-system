@@ -18,6 +18,7 @@ class OrderOutboxDataAccessMapper {
         payload = message.payload,
         outboxStatus = message.outboxStatus,
         paymentStatus = message.paymentStatus,
+        attempts = message.attempts,
         version = message.version,
     )
 
@@ -30,6 +31,7 @@ class OrderOutboxDataAccessMapper {
         payload = entity.payload,
         outboxStatus = entity.outboxStatus,
         paymentStatus = entity.paymentStatus,
+        attempts = entity.attempts,
         version = entity.version,
     )
 }

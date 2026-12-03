@@ -19,4 +19,5 @@ data class OrderOutboxMessage(
     val paymentStatus: PaymentStatus,
     val outboxStatus: OutboxStatus,
     val version: Int = 0,
+    val attempts: Int = 0,
 )

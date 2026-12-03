@@ -16,4 +16,5 @@ data class CustomerOutboxMessage(
     val payload: CustomerEventPayload,
     val outboxStatus: OutboxStatus,
     val version: Int = 0,
+    val attempts: Int = 0,
 )
