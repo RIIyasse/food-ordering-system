@@ -21,4 +21,5 @@ internal fun CustomerEvent.toCustomerEventPayload(): CustomerEventPayload =
             is CustomerDeletedEvent -> CustomerEventType.DELETED
         },
         createdAt = occuredAt.toJavaInstant(),
+        version = customerVersion,
     )

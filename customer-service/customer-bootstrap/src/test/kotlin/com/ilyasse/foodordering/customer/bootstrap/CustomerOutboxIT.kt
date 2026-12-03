@@ -1,6 +1,7 @@
 package com.ilyasse.foodordering.customer.bootstrap
 
 import com.ilyasse.foodordering.common.domain.result.Result
+import com.ilyasse.foodordering.common.domain.valueobject.CustomerId
 import com.ilyasse.foodordering.common.test.NoKafka
 import com.ilyasse.foodordering.common.test.TwoRelays
 import com.ilyasse.foodordering.customer.application.error.CustomerError
@@ -10,6 +11,7 @@ import com.ilyasse.foodordering.customer.application.outbox.CustomerOutboxMessag
 import com.ilyasse.foodordering.customer.application.outbox.CustomerOutboxRelay
 import com.ilyasse.foodordering.customer.application.port.output.messaging.CustomerEventPublisher
 import com.ilyasse.foodordering.customer.application.port.output.persistence.CustomerOutboxRepository
+import com.ilyasse.foodordering.customer.application.port.output.persistence.CustomerRepository
 import com.ilyasse.foodordering.customer.application.usecase.createcustomer.CreateCustomerUseCase
 import com.ilyasse.foodordering.customer.application.usecase.createcustomer.dto.CreateCustomerCommand
 import com.ilyasse.foodordering.customer.application.usecase.deletecustomer.DeleteCustomerUseCase
@@ -19,8 +21,6 @@ import com.ilyasse.foodordering.customer.application.usecase.updatecustomer.dto.
 import com.ilyasse.foodordering.outbox.OutboxRelayProperties
 import com.ilyasse.foodordering.outbox.OutboxStatus
 import jakarta.validation.ConstraintViolationException
-import java.util.UUID
-import java.util.concurrent.CompletableFuture
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
@@ -32,6 +32,7 @@ import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.dao.DataAccessResourceFailureException
+import org.springframework.dao.OptimisticLockingFailureException
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
@@ -40,6 +41,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
+import java.util.UUID
+import java.util.concurrent.CompletableFuture
 
 /**
  * The customer use cases on a real PostgreSQL: every change to a customer and the outbox row announcing it are
@@ -75,6 +78,9 @@ class CustomerOutboxIT {
     private lateinit var customerOutboxRelay: CustomerOutboxRelay
 
     @Autowired
+    private lateinit var customerRepository: CustomerRepository
+
+    @Autowired
     private lateinit var outboxRelayProperties: OutboxRelayProperties
 
     @Autowired
@@ -102,6 +108,8 @@ class CustomerOutboxIT {
             val events = customerOutbox.findByOutboxStatus(OutboxStatus.STARTED).filter { it.payload.customerId == customerId }
             assertThat(events.map { it.payload.eventType })
                 .containsExactly(CustomerEventType.CREATED, CustomerEventType.UPDATED, CustomerEventType.DELETED)
+            // Each change gives the customer a newer version, which order-service compares with its copy's.
+            assertThat(events.map { it.payload.version }).containsExactly(0L, 1L, 2L)
             assertThat(events.last().payload.username).isEqualTo("renamed_${customerId}")
         }
 
@@ -113,6 +121,19 @@ class CustomerOutboxIT {
             customerOutboxRelay.processOutboxMessage()
 
             assertThat(outboxStatuses(customerId)).containsExactly(OutboxStatus.COMPLETED)
+        }
+
+        @Test
+        fun `a change made from a stale copy of the customer fails, so two changes never share a version`() {
+            val customerId = createCustomer()
+            val first = customerRepository.findById(CustomerId(customerId))!!
+            val stale = customerRepository.findById(CustomerId(customerId))!!
+            first.update(username(), "First", "Last")
+            customerRepository.save(first)
+
+            stale.update(username(), "Stale", "Copy")
+            assertThatThrownBy { customerRepository.save(stale) }
+                .isInstanceOf(OptimisticLockingFailureException::class.java)
         }
 
         @Test

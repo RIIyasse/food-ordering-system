@@ -20,5 +20,5 @@ class CustomerRepositoryImpl(
     override fun findById(customerId: CustomerId): Customer? =
         customerJpaRepository.findByIdOrNull(customerId.value)?.let(customerDataAccessMapper::toCustomer)
 
-    override fun delete(customerId: CustomerId) = customerJpaRepository.deleteById(customerId.value)
+    override fun delete(customer: Customer) = customerJpaRepository.delete(customerDataAccessMapper.toEntity(customer))
 }

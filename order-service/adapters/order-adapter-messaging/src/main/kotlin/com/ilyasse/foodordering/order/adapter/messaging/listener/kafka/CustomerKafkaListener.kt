@@ -14,7 +14,8 @@ import org.springframework.stereotype.Component
 
 /**
  * Keeps order-service's copy of the customers up to date from the customer topic. The events of one customer share a
- * key (its id), so they come in order; the use case is idempotent, so an event delivered twice changes nothing.
+ * key (its id), but a retried or concurrently sent event can still come late: the use case keeps a copy only if the
+ * event's version is newer, so an event delivered twice or late changes nothing.
  * A failure is not caught here: the Kafka error handler retries the message.
  */
 @Component
@@ -44,7 +45,7 @@ class CustomerKafkaListener(
             when (message.customerEventType) {
                 CustomerEventType.CREATED, CustomerEventType.UPDATED ->
                     handleCustomerEventUseCase.customerSaved(message.toCustomerSnapshot())
-                CustomerEventType.DELETED -> handleCustomerEventUseCase.customerDeleted(message.id)
+                CustomerEventType.DELETED -> handleCustomerEventUseCase.customerDeleted(message.toCustomerSnapshot())
                 null -> logger.error("Customer event without type for customer id: {}", message.id)
             }
         }

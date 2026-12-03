@@ -15,10 +15,10 @@ import org.apache.avro.message.SchemaStore;
 /** The state of a customer after a change, published by customer-service on the customer topic (keyed by the customer id). */
 @org.apache.avro.specific.AvroGenerated
 public class CustomerAvroModel extends org.apache.avro.specific.SpecificRecordBase implements org.apache.avro.specific.SpecificRecord {
-  private static final long serialVersionUID = -9022489177051596175L;
+  private static final long serialVersionUID = -7442614131457123483L;
 
 
-  public static final org.apache.avro.Schema SCHEMA$ = JsonSchemaParser.parseInternal("{\"type\":\"record\",\"name\":\"CustomerAvroModel\",\"namespace\":\"com.ilyasse.foodordering.kafka.order.avro.model\",\"doc\":\"The state of a customer after a change, published by customer-service on the customer topic (keyed by the customer id).\",\"fields\":[{\"name\":\"id\",\"type\":{\"type\":\"string\",\"logicalType\":\"uuid\"}},{\"name\":\"username\",\"type\":{\"type\":\"string\",\"avro.java.string\":\"String\"}},{\"name\":\"firstName\",\"type\":{\"type\":\"string\",\"avro.java.string\":\"String\"}},{\"name\":\"lastName\",\"type\":{\"type\":\"string\",\"avro.java.string\":\"String\"}},{\"name\":\"customerEventType\",\"type\":{\"type\":\"enum\",\"name\":\"CustomerEventType\",\"symbols\":[\"CREATED\",\"UPDATED\",\"DELETED\"]},\"doc\":\"What happened to the customer. A DELETED event still carries the customer's last known values.\"},{\"name\":\"createdAt\",\"type\":{\"type\":\"long\",\"logicalType\":\"timestamp-millis\"},\"doc\":\"When the change was made in customer-service.\"}]}");
+  public static final org.apache.avro.Schema SCHEMA$ = JsonSchemaParser.parseInternal("{\"type\":\"record\",\"name\":\"CustomerAvroModel\",\"namespace\":\"com.ilyasse.foodordering.kafka.order.avro.model\",\"doc\":\"The state of a customer after a change, published by customer-service on the customer topic (keyed by the customer id).\",\"fields\":[{\"name\":\"id\",\"type\":{\"type\":\"string\",\"logicalType\":\"uuid\"}},{\"name\":\"username\",\"type\":{\"type\":\"string\",\"avro.java.string\":\"String\"}},{\"name\":\"firstName\",\"type\":{\"type\":\"string\",\"avro.java.string\":\"String\"}},{\"name\":\"lastName\",\"type\":{\"type\":\"string\",\"avro.java.string\":\"String\"}},{\"name\":\"customerEventType\",\"type\":{\"type\":\"enum\",\"name\":\"CustomerEventType\",\"symbols\":[\"CREATED\",\"UPDATED\",\"DELETED\"]},\"doc\":\"What happened to the customer. A DELETED event still carries the customer's last known values.\"},{\"name\":\"createdAt\",\"type\":{\"type\":\"long\",\"logicalType\":\"timestamp-millis\"},\"doc\":\"When the change was made in customer-service.\"},{\"name\":\"version\",\"type\":\"long\",\"doc\":\"The customer's version after the change, one more at each change: consumers keep a copy only if it is newer than theirs. The default reads the events written before versions existed.\",\"default\":0}]}");
   public static org.apache.avro.Schema getClassSchema() { return SCHEMA$; }
 
   private static final SpecificData MODEL$ = new SpecificData();
@@ -86,6 +86,8 @@ public class CustomerAvroModel extends org.apache.avro.specific.SpecificRecordBa
   private com.ilyasse.foodordering.kafka.order.avro.model.CustomerEventType customerEventType;
   /** When the change was made in customer-service. */
   private java.time.Instant createdAt;
+  /** The customer's version after the change, one more at each change: consumers keep a copy only if it is newer than theirs. The default reads the events written before versions existed. */
+  private long version;
 
   /**
    * Default constructor.  Note that this does not initialize fields
@@ -102,14 +104,16 @@ public class CustomerAvroModel extends org.apache.avro.specific.SpecificRecordBa
    * @param lastName The new value for lastName
    * @param customerEventType What happened to the customer. A DELETED event still carries the customer's last known values.
    * @param createdAt When the change was made in customer-service.
+   * @param version The customer's version after the change, one more at each change: consumers keep a copy only if it is newer than theirs. The default reads the events written before versions existed.
    */
-  public CustomerAvroModel(java.util.UUID id, java.lang.String username, java.lang.String firstName, java.lang.String lastName, com.ilyasse.foodordering.kafka.order.avro.model.CustomerEventType customerEventType, java.time.Instant createdAt) {
+  public CustomerAvroModel(java.util.UUID id, java.lang.String username, java.lang.String firstName, java.lang.String lastName, com.ilyasse.foodordering.kafka.order.avro.model.CustomerEventType customerEventType, java.time.Instant createdAt, java.lang.Long version) {
     this.id = id;
     this.username = username;
     this.firstName = firstName;
     this.lastName = lastName;
     this.customerEventType = customerEventType;
     this.createdAt = createdAt.truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+    this.version = version;
   }
 
   @Override
@@ -128,6 +132,7 @@ public class CustomerAvroModel extends org.apache.avro.specific.SpecificRecordBa
     case 3: return lastName;
     case 4: return customerEventType;
     case 5: return createdAt;
+    case 6: return version;
     default: throw new IndexOutOfBoundsException("Invalid index: " + field$);
     }
   }
@@ -140,6 +145,7 @@ public class CustomerAvroModel extends org.apache.avro.specific.SpecificRecordBa
       null,
       null,
       new org.apache.avro.data.TimeConversions.TimestampMillisConversion(),
+      null,
       null
   };
 
@@ -159,6 +165,7 @@ public class CustomerAvroModel extends org.apache.avro.specific.SpecificRecordBa
     case 3: lastName = value$ != null ? value$.toString() : null; break;
     case 4: customerEventType = (com.ilyasse.foodordering.kafka.order.avro.model.CustomerEventType)value$; break;
     case 5: createdAt = (java.time.Instant)value$; break;
+    case 6: version = (java.lang.Long)value$; break;
     default: throw new IndexOutOfBoundsException("Invalid index: " + field$);
     }
   }
@@ -268,6 +275,24 @@ public class CustomerAvroModel extends org.apache.avro.specific.SpecificRecordBa
   }
 
   /**
+   * Gets the value of the 'version' field.
+   * @return The customer's version after the change, one more at each change: consumers keep a copy only if it is newer than theirs. The default reads the events written before versions existed.
+   */
+  public long getVersion() {
+    return version;
+  }
+
+
+  /**
+   * Sets the value of the 'version' field.
+   * The customer's version after the change, one more at each change: consumers keep a copy only if it is newer than theirs. The default reads the events written before versions existed.
+   * @param value the value to set.
+   */
+  public void setVersion(long value) {
+    this.version = value;
+  }
+
+  /**
    * Creates a new CustomerAvroModel RecordBuilder.
    * @return A new CustomerAvroModel RecordBuilder
    */
@@ -316,6 +341,8 @@ public class CustomerAvroModel extends org.apache.avro.specific.SpecificRecordBa
     private com.ilyasse.foodordering.kafka.order.avro.model.CustomerEventType customerEventType;
     /** When the change was made in customer-service. */
     private java.time.Instant createdAt;
+    /** The customer's version after the change, one more at each change: consumers keep a copy only if it is newer than theirs. The default reads the events written before versions existed. */
+    private long version;
 
     /** Creates a new Builder */
     private Builder() {
@@ -352,6 +379,10 @@ public class CustomerAvroModel extends org.apache.avro.specific.SpecificRecordBa
         this.createdAt = data().deepCopy(fields()[5].schema(), other.createdAt);
         fieldSetFlags()[5] = other.fieldSetFlags()[5];
       }
+      if (isValidValue(fields()[6], other.version)) {
+        this.version = data().deepCopy(fields()[6].schema(), other.version);
+        fieldSetFlags()[6] = other.fieldSetFlags()[6];
+      }
     }
 
     /**
@@ -383,6 +414,10 @@ public class CustomerAvroModel extends org.apache.avro.specific.SpecificRecordBa
       if (isValidValue(fields()[5], other.createdAt)) {
         this.createdAt = data().deepCopy(fields()[5].schema(), other.createdAt);
         fieldSetFlags()[5] = true;
+      }
+      if (isValidValue(fields()[6], other.version)) {
+        this.version = data().deepCopy(fields()[6].schema(), other.version);
+        fieldSetFlags()[6] = true;
       }
     }
 
@@ -633,6 +668,49 @@ public class CustomerAvroModel extends org.apache.avro.specific.SpecificRecordBa
       return this;
     }
 
+    /**
+      * Gets the value of the 'version' field.
+      * The customer's version after the change, one more at each change: consumers keep a copy only if it is newer than theirs. The default reads the events written before versions existed.
+      * @return The value.
+      */
+    public long getVersion() {
+      return version;
+    }
+
+
+    /**
+      * Sets the value of the 'version' field.
+      * The customer's version after the change, one more at each change: consumers keep a copy only if it is newer than theirs. The default reads the events written before versions existed.
+      * @param value The value of 'version'.
+      * @return This builder.
+      */
+    public com.ilyasse.foodordering.kafka.order.avro.model.CustomerAvroModel.Builder setVersion(long value) {
+      validate(fields()[6], value);
+      this.version = value;
+      fieldSetFlags()[6] = true;
+      return this;
+    }
+
+    /**
+      * Checks whether the 'version' field has been set.
+      * The customer's version after the change, one more at each change: consumers keep a copy only if it is newer than theirs. The default reads the events written before versions existed.
+      * @return True if the 'version' field has been set, false otherwise.
+      */
+    public boolean hasVersion() {
+      return fieldSetFlags()[6];
+    }
+
+
+    /**
+      * Clears the value of the 'version' field.
+      * The customer's version after the change, one more at each change: consumers keep a copy only if it is newer than theirs. The default reads the events written before versions existed.
+      * @return This builder.
+      */
+    public com.ilyasse.foodordering.kafka.order.avro.model.CustomerAvroModel.Builder clearVersion() {
+      fieldSetFlags()[6] = false;
+      return this;
+    }
+
     @Override
     @SuppressWarnings("unchecked")
     public CustomerAvroModel build() {
@@ -644,6 +722,7 @@ public class CustomerAvroModel extends org.apache.avro.specific.SpecificRecordBa
         record.lastName = fieldSetFlags()[3] ? this.lastName : (java.lang.String) defaultValue(fields()[3]);
         record.customerEventType = fieldSetFlags()[4] ? this.customerEventType : (com.ilyasse.foodordering.kafka.order.avro.model.CustomerEventType) defaultValue(fields()[4]);
         record.createdAt = fieldSetFlags()[5] ? this.createdAt : (java.time.Instant) defaultValue(fields()[5]);
+        record.version = fieldSetFlags()[6] ? this.version : (java.lang.Long) defaultValue(fields()[6]);
         return record;
       } catch (org.apache.avro.AvroMissingFieldException e) {
         throw e;
@@ -681,6 +760,7 @@ public class CustomerAvroModel extends org.apache.avro.specific.SpecificRecordBa
     result = 31 * result + (this.lastName == null ? 0 : this.lastName.hashCode());
     result = 31 * result + (this.customerEventType == null ? 0 : ((java.lang.Enum) this.customerEventType).ordinal());
     result = 31 * result + (this.createdAt == null ? 0 : this.createdAt.hashCode());
+    result = 31 * result + Long.hashCode(this.version);
     return result;
   }
 
@@ -709,6 +789,9 @@ public class CustomerAvroModel extends org.apache.avro.specific.SpecificRecordBa
       return false;
     }
     if (!java.util.Objects.equals(this.createdAt, other.createdAt)) {
+      return false;
+    }
+    if (this.version != other.version) {
       return false;
     }
     return true;

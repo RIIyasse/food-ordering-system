@@ -13,6 +13,7 @@ class CustomerDataAccessMapper {
         username = customer.username,
         firstName = customer.firstName,
         lastName = customer.lastName,
+        version = customer.version,
     )
 
     fun toCustomer(entity: CustomerEntity): Customer = Customer(
@@ -20,5 +21,6 @@ class CustomerDataAccessMapper {
         username = entity.username,
         firstName = entity.firstName,
         lastName = entity.lastName,
+        version = entity.version,
     )
 }

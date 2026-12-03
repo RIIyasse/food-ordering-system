@@ -74,4 +74,5 @@ fun CustomerAvroModel.toCustomerSnapshot(): CustomerSnapshot =
         username = username,
         firstName = firstName,
         lastName = lastName,
+        version = version,
     )

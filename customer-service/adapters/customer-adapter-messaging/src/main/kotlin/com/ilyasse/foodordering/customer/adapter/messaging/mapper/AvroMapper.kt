@@ -14,4 +14,5 @@ fun CustomerEventPayload.toAvro(): CustomerAvroModel =
         .setLastName(lastName)
         .setCustomerEventType(CustomerEventType.valueOf(eventType.name))
         .setCreatedAt(createdAt)
+        .setVersion(version)
         .build()

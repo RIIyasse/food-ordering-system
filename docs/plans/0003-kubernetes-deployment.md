@@ -100,10 +100,11 @@ Documentation
 - [x] Retry the rows Kafka does not acknowledge: they stay `STARTED` with one more `attempts` (`V2__outbox_attempts.sql`
       in each service) and the next run sends them again; after `outbox-relay.max-attempts` (10) they are `FAILED` and
       no longer sent. `FAILED` now means "given up", the signal for the phase 4 alert.
-- [ ] Consumer guard against older customer events: a `version` in customer-service's `customers` and in each event
-      (Avro field with a default), order-service upserts only a higher version and keeps deleted customers as
-      `deleted = true`. Until then customer-service stays at one replica: a retried event, or two relays sending at the
-      same time, can bring an older copy of a customer after a newer one.
+- [x] Consumer guard against older customer events (`V3__customer_version.sql` in customer-service and
+      order-service): customer-service's `customers.version` is JPA's optimistic lock and each event carries the
+      version its change gives (Avro field `version`, default 0). order-service's upsert writes only a higher version,
+      and a delete keeps the row as `deleted = true`, so a late update cannot bring the customer back. customer-service
+      can now run several replicas.
 - [x] Concurrency test: two relays on the same table send each row once (`TwoRelays` in `common:common-test`, one test
       per relay). Checked by breaking the query: without `SKIP LOCKED` the rows end `FAILED`, without a lock they are
       sent twice and the status update fails on the version.
@@ -206,6 +207,10 @@ Decisions or findings made while implementing go here.
 - 2026-12-03, a send not acknowledged within `send-timeout` is `FAILED`, and one that could not be sent at all (the
   record could not be built, the schema registry is down) stays `STARTED` for the next run, as before. The re-send of
   an already answered request (payment and restaurant services) no longer updates the row: it was sent once.
+- 2026-12-03, customer versions from customer-service, not timestamps: two changes in the same millisecond, or two
+  pods with different clocks, cannot be ordered by time; the optimistic lock makes each version unique. A delete
+  is the version after the last update, so it wins over any update sent before it. `V3` is taken in customer-service
+  and order-service: PLAN-0002's history table becomes `V4`.
 - 2026-12-03, retry by staying `STARTED` rather than a separate `FAILED` retry with `next_attempt_at`: the claim query
   does not change, and the run spacing (one second, or the send timeout while Kafka is down) is enough of a delay.
   The attempt counter stops a message Kafka never accepts (too large, a topic the service may not write) from being

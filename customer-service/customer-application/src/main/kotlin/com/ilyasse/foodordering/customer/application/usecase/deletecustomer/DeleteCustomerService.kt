@@ -24,7 +24,7 @@ internal class DeleteCustomerService(
         val customerId = CustomerId(deleteCustomerCommand.customerId)
         val customer = customerRepository.findById(customerId) ?: return customerNotFound(customerId)
         val customerDeletedEvent = customer.delete()
-        customerRepository.delete(customerId)
+        customerRepository.delete(customer)
         customerOutbox.addEvent(customerDeletedEvent)
         logger.info("Customer with id {} is deleted", customerId.value)
         return Result.Ok(Unit)

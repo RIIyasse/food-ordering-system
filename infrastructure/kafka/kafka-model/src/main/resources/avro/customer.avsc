@@ -45,6 +45,12 @@
         "type": "long",
         "logicalType": "timestamp-millis"
       }
+    },
+    {
+      "name": "version",
+      "doc": "The customer's version after the change, one more at each change: consumers keep a copy only if it is newer than theirs. The default reads the events written before versions existed.",
+      "type": "long",
+      "default": 0
     }
   ]
 }

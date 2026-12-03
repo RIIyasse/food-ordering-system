@@ -6,6 +6,7 @@ import com.ilyasse.foodordering.order.application.usecase.synccustomer.HandleCus
 import com.ilyasse.foodordering.order.application.usecase.synccustomer.dto.CustomerSnapshot
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -53,7 +54,7 @@ class CustomerSyncIT {
     private lateinit var jdbcClient: JdbcClient
 
     private val customerId = UUID.randomUUID()
-    private val created = CustomerSnapshot(customerId, "new_user", "New", "User")
+    private val created = CustomerSnapshot(customerId, "new_user", "New", "User", version = 0)
 
     @Test
     fun `a created customer can place orders`() {
@@ -95,7 +96,7 @@ class CustomerSyncIT {
     fun `an updated customer replaces the copy`() {
         handleCustomerEventUseCase.customerSaved(created)
 
-        handleCustomerEventUseCase.customerSaved(created.copy(username = "renamed", lastName = "Renamed"))
+        handleCustomerEventUseCase.customerSaved(created.copy(username = "renamed", lastName = "Renamed", version = 1))
 
         val customer = customerRepository.findCustomer(customerId)!!
         assertThat(customer.username).isEqualTo("renamed")
@@ -108,10 +109,49 @@ class CustomerSyncIT {
     fun `a deleted customer can no longer place orders, and a second delete changes nothing`() {
         handleCustomerEventUseCase.customerSaved(created)
 
-        handleCustomerEventUseCase.customerDeleted(customerId)
-        handleCustomerEventUseCase.customerDeleted(customerId)
+        handleCustomerEventUseCase.customerDeleted(created.copy(version = 1))
+        handleCustomerEventUseCase.customerDeleted(created.copy(version = 1))
 
         assertThat(customerRepository.findCustomer(customerId)).isNull()
+        assertThat(rowCount()).isEqualTo(1) // kept, marked deleted
+    }
+
+    @Nested
+    @DisplayName("Events arriving late (a retry, or two customer-service instances)")
+    inner class LateEvents {
+
+        @Test
+        fun `an older update arriving after a newer one changes nothing`() {
+            val ageChanged = created.copy(firstName = "Changed", version = 1)
+            val lastNameChanged = ageChanged.copy(lastName = "Changed", version = 2)
+
+            handleCustomerEventUseCase.customerSaved(lastNameChanged)
+            handleCustomerEventUseCase.customerSaved(ageChanged)
+
+            val customer = customerRepository.findCustomer(customerId)!!
+            assertThat(customer.firstName).isEqualTo("Changed")
+            assertThat(customer.lastName).isEqualTo("Changed")
+        }
+
+        @Test
+        fun `an update arriving after the delete does not bring the customer back`() {
+            handleCustomerEventUseCase.customerSaved(created)
+            handleCustomerEventUseCase.customerDeleted(created.copy(version = 2))
+
+            handleCustomerEventUseCase.customerSaved(created.copy(username = "late_update", version = 1))
+
+            assertThat(customerRepository.findCustomer(customerId)).isNull()
+        }
+
+        @Test
+        fun `a delete arriving before the customer is kept, so the late creation does not bring it back`() {
+            handleCustomerEventUseCase.customerDeleted(created.copy(version = 1))
+
+            handleCustomerEventUseCase.customerSaved(created)
+
+            assertThat(customerRepository.findCustomer(customerId)).isNull()
+            assertThat(rowCount()).isEqualTo(1)
+        }
     }
 
     @Test

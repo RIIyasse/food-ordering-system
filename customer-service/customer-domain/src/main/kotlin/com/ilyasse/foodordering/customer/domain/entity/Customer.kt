@@ -12,12 +12,16 @@ import com.ilyasse.foodordering.customer.domain.exception.CustomerDomainExceptio
  * updated from the events it publishes (see docs/adr/0001-sync-customer-data.md).
  *
  * Every change goes through [create], [update] or [delete], which check the names and return the event to publish.
+ *
+ * [version] is the version stored with the customer: 0 when created, one more at each update, which the persistence
+ * layer checks and increments (optimistic lock). Each event carries the version its change gives the customer.
  */
 class Customer(
     id: CustomerId,
     username: String,
     firstName: String,
     lastName: String,
+    val version: Long = 0,
 ) : AggregateRoot<CustomerId>(id) {
 
     var username: String = username

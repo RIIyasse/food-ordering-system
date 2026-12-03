@@ -86,6 +86,8 @@ class CustomerUseCasesTest {
         val payload = savedOutboxMessage().payload
         assertThat(payload.eventType).isEqualTo(CustomerEventType.UPDATED)
         assertThat(payload.username).isEqualTo("renamed")
+        // The version saving the change gives the customer.
+        assertThat(payload.version).isEqualTo(existing.version + 1)
     }
 
     @Test
@@ -94,11 +96,13 @@ class CustomerUseCasesTest {
 
         assertThat(result).isEqualTo(Result.Ok(Unit))
 
-        verify(customerRepository).delete(existing.id)
+        verify(customerRepository).delete(existing)
         val payload = savedOutboxMessage().payload
         assertThat(payload.eventType).isEqualTo(CustomerEventType.DELETED)
         assertThat(payload.customerId).isEqualTo(existing.id.value)
         assertThat(payload.username).isEqualTo("user_1")
+        // Newer than the stored version: no update sent before the delete can bring the customer back.
+        assertThat(payload.version).isEqualTo(existing.version + 1)
     }
 
     @Test
