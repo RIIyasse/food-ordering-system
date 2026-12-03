@@ -1,0 +1,27 @@
+# How Envoy Gateway runs the proxy in kind: a NodePort Service on fixed ports, the containerPorts that
+# kind-config.yaml maps to the laptop's 80 and 443. kind has no load balancer, so the default LoadBalancer Service
+# would stay <pending> and get random NodePorts.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: kind-nodeport
+  namespace: envoy-gateway-system
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyDeployment:
+        replicas: 1
+      envoyService:
+        type: NodePort
+        externalTrafficPolicy: Cluster
+        patch:
+          type: StrategicMerge
+          value:
+            spec:
+              # Merged by `port`, the Gateway listener's port: list only ports the Gateway has a listener for,
+              # otherwise the patch adds an incomplete port and the Service is rejected. Add 443 -> 30443 together
+              # with an HTTPS listener.
+              ports:
+                - port: 80
+                  nodePort: 30080

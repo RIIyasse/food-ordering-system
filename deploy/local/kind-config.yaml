@@ -1,0 +1,19 @@
+# Local Kubernetes cluster for ADR-0003 (PLAN-0003, task 5).
+#
+# The node is a Docker container: extraPortMappings publish its ports on the laptop, like `ports:` in docker compose.
+# They can only be set when the cluster is created. Envoy's Service listens on the same NodePorts (30080/30443), set by
+# the EnvoyProxy resource of the local overlay, so http://localhost reaches the gateway.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: food-ordering
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 30080 # Envoy HTTP NodePort
+        hostPort: 80
+        listenAddress: "127.0.0.1" # this laptop only, not the network
+        protocol: TCP
+      - containerPort: 30443 # Envoy HTTPS NodePort
+        hostPort: 443
+        listenAddress: "127.0.0.1"
+        protocol: TCP
