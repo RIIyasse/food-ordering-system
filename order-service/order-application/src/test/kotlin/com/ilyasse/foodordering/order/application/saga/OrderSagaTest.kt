@@ -274,6 +274,8 @@ class OrderSagaTest {
                 error("not used by the sagas")
             override fun deleteByTypeAndOutboxStatusAndSagaStatus(type: String, outboxStatus: OutboxStatus, vararg sagaStatus: SagaStatus) =
                 error("not used by the sagas")
+            override fun claim(type: String, outboxStatus: OutboxStatus, limit: Int, vararg sagaStatus: SagaStatus) =
+                error("not used by the sagas")
         }
 
         fun asRestaurantApprovalRepository(): RestaurantApprovalOutboxRepository = object : RestaurantApprovalOutboxRepository {
@@ -285,6 +287,8 @@ class OrderSagaTest {
             override fun findByTypeAndOutboxStatusAndSagaStatus(type: String, outboxStatus: OutboxStatus, vararg sagaStatus: SagaStatus) =
                 error("not used by the sagas")
             override fun deleteByTypeAndOutboxStatusAndSagaStatus(type: String, outboxStatus: OutboxStatus, vararg sagaStatus: SagaStatus) =
+                error("not used by the sagas")
+            override fun claim(type: String, outboxStatus: OutboxStatus, limit: Int, vararg sagaStatus: SagaStatus) =
                 error("not used by the sagas")
         }
     }

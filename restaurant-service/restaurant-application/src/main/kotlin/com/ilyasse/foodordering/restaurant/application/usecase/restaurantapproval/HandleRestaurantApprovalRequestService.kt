@@ -2,7 +2,6 @@ package com.ilyasse.foodordering.restaurant.application.usecase.restaurantapprov
 
 import com.ilyasse.foodordering.outbox.OutboxStatus
 import com.ilyasse.foodordering.restaurant.application.outbox.order.OrderOutbox
-import com.ilyasse.foodordering.restaurant.application.outbox.order.OrderOutboxRelay
 import com.ilyasse.foodordering.restaurant.application.outbox.order.toRestaurantApprovalResponse
 import com.ilyasse.foodordering.restaurant.application.port.output.messaging.order.RestaurantApprovalResponsePublisher
 import com.ilyasse.foodordering.restaurant.application.port.output.persistence.OrderApprovalRepository
@@ -28,7 +27,6 @@ internal class HandleRestaurantApprovalRequestService(
     private val restaurantRepository: RestaurantRepository,
     private val orderApprovalRepository: OrderApprovalRepository,
     private val orderOutbox: OrderOutbox,
-    private val orderOutboxRelay: OrderOutboxRelay,
     private val restaurantApprovalResponsePublisher: RestaurantApprovalResponsePublisher,
 ) : HandleRestaurantApprovalRequestUseCase {
     private val logger = LoggerFactory.getLogger(javaClass)
@@ -68,7 +66,8 @@ internal class HandleRestaurantApprovalRequestService(
             "Approval request with saga id: {} is already answered, sending the response again",
             restaurantApprovalRequest.sagaId,
         )
-        restaurantApprovalResponsePublisher.publish(sentResponse, orderOutboxRelay::updateOutboxStatus)
+        // The row was sent once and stays COMPLETED: a failure of this second send is only logged.
+        restaurantApprovalResponsePublisher.publish(sentResponse)
         return true
     }
 }

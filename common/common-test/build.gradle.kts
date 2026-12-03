@@ -6,4 +6,5 @@ plugins {
 dependencies {
     implementation(libs.springBootStarterTest)     // SpringApplicationBuilder, JUnit Jupiter, AssertJ
     implementation(libs.testcontainersPostgresql)  // PostgreSQLContainer
+    implementation("com.ilyasse.foodordering:outbox") // OutboxStatus, for TwoRelays
 }

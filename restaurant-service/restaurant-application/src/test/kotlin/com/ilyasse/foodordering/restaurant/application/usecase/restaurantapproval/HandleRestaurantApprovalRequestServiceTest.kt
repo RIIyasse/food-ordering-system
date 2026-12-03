@@ -8,7 +8,6 @@ import com.ilyasse.foodordering.restaurant.application.usecase.restaurantapprova
 import com.ilyasse.foodordering.restaurant.application.usecase.restaurantapproval.dto.RestaurantApprovalRequest
 import com.ilyasse.foodordering.restaurant.application.outbox.order.OrderOutbox
 import com.ilyasse.foodordering.restaurant.application.outbox.order.OrderOutboxMessage
-import com.ilyasse.foodordering.restaurant.application.outbox.order.OrderOutboxRelay
 import com.ilyasse.foodordering.restaurant.application.port.output.messaging.order.RestaurantApprovalResponsePublisher
 import com.ilyasse.foodordering.restaurant.application.port.output.persistence.OrderApprovalRepository
 import com.ilyasse.foodordering.restaurant.application.port.output.persistence.OrderOutboxRepository
@@ -52,7 +51,6 @@ class HandleRestaurantApprovalRequestServiceTest {
         restaurantRepository = restaurantRepository,
         orderApprovalRepository = orderApprovalRepository,
         orderOutbox = orderOutbox,
-        orderOutboxRelay = OrderOutboxRelay(orderOutbox, publisher),
         restaurantApprovalResponsePublisher = publisher,
     )
 
@@ -113,7 +111,7 @@ class HandleRestaurantApprovalRequestServiceTest {
 
         handleRestaurantApprovalRequestService.approveOrder(request)
 
-        verify(publisher).publish(eq(alreadySent), any())
+        verify(publisher).publish(eq(alreadySent))
         verify(orderApprovalRepository, never()).save(any())
         verify(orderOutboxRepository, never()).save(any())
     }

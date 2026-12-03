@@ -9,6 +9,7 @@ import com.ilyasse.foodordering.saga.SagaConstants.ORDER_SAGA_NAME
 import com.ilyasse.foodordering.saga.SagaStatus
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 
@@ -37,6 +38,14 @@ class RestaurantApprovalOutbox(
         return restaurantApprovalOutboxRepository
             .findByTypeAndSagaIdAndSagaStatus(ORDER_SAGA_NAME, sagaId, *sagaStatus)
     }
+
+    /**
+     * The oldest rows to send, locked for the relay's transaction (FOR UPDATE SKIP LOCKED): another instance's relay
+     * skips them. MANDATORY: without the caller's transaction the locks would end as soon as they are taken.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun claim(outboxStatus: OutboxStatus, limit: Int, vararg sagaStatus: SagaStatus): List<RestaurantApprovalOutboxMessage> =
+        restaurantApprovalOutboxRepository.claim(ORDER_SAGA_NAME, outboxStatus, limit, *sagaStatus)
 
     @Transactional
     fun save(restaurantApprovalOutboxMessage: RestaurantApprovalOutboxMessage) {

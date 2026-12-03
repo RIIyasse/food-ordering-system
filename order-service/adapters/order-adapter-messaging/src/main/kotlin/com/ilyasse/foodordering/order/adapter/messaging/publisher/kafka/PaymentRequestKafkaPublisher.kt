@@ -10,7 +10,7 @@ import com.ilyasse.foodordering.order.application.outbox.payment.PaymentRequestP
 import com.ilyasse.foodordering.order.application.port.output.messaging.payment.PaymentRequestPublisher
 import com.ilyasse.foodordering.outbox.OutboxStatus
 import org.springframework.stereotype.Component
-import java.util.function.BiConsumer
+import java.util.concurrent.CompletableFuture
 
 /** Sends the payment requests (pay or refund) of the payment outbox to the payment-request topic. */
 @Component
@@ -20,16 +20,13 @@ class PaymentRequestKafkaPublisher(
     private val outboxPayloadSerializer: OutboxPayloadSerializer,
 ) : PaymentRequestPublisher {
 
-    override fun publish(
-        paymentOutboxMessage: PaymentOutboxMessage,
-        outboxCallback: BiConsumer<PaymentOutboxMessage, OutboxStatus>,
-    ) = kafkaProducer.sendOutboxMessage(
-        topicName = orderMessagingConfigData.paymentRequestTopicName,
-        sagaId = paymentOutboxMessage.sagaId,
-        onResult = { status -> outboxCallback.accept(paymentOutboxMessage, status) },
-    ) {
-        outboxPayloadSerializer
-            .deserialize(paymentOutboxMessage.payload, PaymentRequestPayload::class.java)
-            .toAvro(paymentOutboxMessage.sagaId)
-    }
+    override fun publish(paymentOutboxMessage: PaymentOutboxMessage): CompletableFuture<OutboxStatus> =
+        kafkaProducer.sendOutboxMessage(
+            topicName = orderMessagingConfigData.paymentRequestTopicName,
+            sagaId = paymentOutboxMessage.sagaId,
+        ) {
+            outboxPayloadSerializer
+                .deserialize(paymentOutboxMessage.payload, PaymentRequestPayload::class.java)
+                .toAvro(paymentOutboxMessage.sagaId)
+        }
 }

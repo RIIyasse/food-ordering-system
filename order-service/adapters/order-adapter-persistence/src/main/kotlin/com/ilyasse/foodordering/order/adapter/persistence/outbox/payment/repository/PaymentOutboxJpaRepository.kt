@@ -4,6 +4,8 @@ import com.ilyasse.foodordering.order.adapter.persistence.outbox.payment.entity.
 import com.ilyasse.foodordering.outbox.OutboxStatus
 import com.ilyasse.foodordering.saga.SagaStatus
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Query
+import org.springframework.data.repository.query.Param
 import java.util.UUID
 
 interface PaymentOutboxJpaRepository : JpaRepository<PaymentOutboxEntity, UUID> {
@@ -19,4 +21,21 @@ interface PaymentOutboxJpaRepository : JpaRepository<PaymentOutboxEntity, UUID> 
     ): PaymentOutboxEntity?
 
     fun deleteByTypeAndOutboxStatusAndSagaStatusIn(type: String, outboxStatus: OutboxStatus, sagaStatus: Collection<SagaStatus>)
+
+    /**
+     * Locks and returns, oldest first, at most [limit] rows of [type] with [outboxStatus] and one of [sagaStatuses],
+     * skipping the rows another transaction has locked (another instance's relay): two relays never get the same row.
+     * The locks last until the caller's transaction ends.
+     */
+    @Query(
+        nativeQuery = true,
+        value = """
+            SELECT * FROM payment_outbox
+            WHERE type = :type AND outbox_status = CAST(:outboxStatus AS outbox_status) AND saga_status IN (:sagaStatuses)
+            ORDER BY created_at
+            LIMIT :limit
+            FOR UPDATE SKIP LOCKED
+        """,
+    )
+    fun claim(@Param("type") type: String, @Param("outboxStatus") outboxStatus: String, @Param("sagaStatuses") sagaStatuses: Collection<String>, @Param("limit") limit: Int): List<PaymentOutboxEntity>
 }

@@ -1,12 +1,16 @@
 package com.ilyasse.foodordering.payment.bootstrap
 
-import com.ilyasse.foodordering.common.test.NoKafka
 import com.ilyasse.foodordering.common.domain.valueobject.PaymentOrderStatus
 import com.ilyasse.foodordering.common.domain.valueobject.PaymentStatus
+import com.ilyasse.foodordering.common.test.NoKafka
+import com.ilyasse.foodordering.common.test.TwoRelays
+import com.ilyasse.foodordering.outbox.OutboxRelayProperties
 import com.ilyasse.foodordering.outbox.OutboxStatus
 import com.ilyasse.foodordering.payment.application.exception.PaymentApplicationServiceException
+import com.ilyasse.foodordering.payment.application.outbox.order.OrderOutbox
 import com.ilyasse.foodordering.payment.application.outbox.order.OrderOutboxMessage
 import com.ilyasse.foodordering.payment.application.outbox.order.OrderOutboxRelay
+import com.ilyasse.foodordering.payment.application.outbox.order.PaymentResponsePayload
 import com.ilyasse.foodordering.payment.application.port.output.messaging.order.PaymentResponsePublisher
 import com.ilyasse.foodordering.payment.application.port.output.persistence.CreditEntryRepository
 import com.ilyasse.foodordering.payment.application.port.output.persistence.OrderOutboxRepository
@@ -14,6 +18,13 @@ import com.ilyasse.foodordering.payment.application.usecase.paymentrequest.Handl
 import com.ilyasse.foodordering.payment.application.usecase.paymentrequest.dto.PaymentRequest
 import com.ilyasse.foodordering.payment.domain.exception.PaymentNotFoundException
 import com.ilyasse.foodordering.saga.SagaConstants.ORDER_SAGA_NAME
+import java.math.BigDecimal
+import java.sql.SQLException
+import java.util.UUID
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit.SECONDS
+import kotlin.time.Clock
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.assertj.core.api.Assertions.catchThrowable
@@ -40,13 +51,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
-import java.math.BigDecimal
-import java.sql.SQLException
-import java.util.UUID
-import java.util.concurrent.CyclicBarrier
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit.SECONDS
-import kotlin.time.Clock
 
 /**
  * The payment requests on a real PostgreSQL: a request must move the customer's credit at most once, however often
@@ -80,6 +84,12 @@ class PaymentRequestConcurrencyIT {
 
     @Autowired
     private lateinit var orderOutboxRelay: OrderOutboxRelay
+
+    @Autowired
+    private lateinit var orderOutbox: OrderOutbox
+
+    @Autowired
+    private lateinit var outboxRelayProperties: OutboxRelayProperties
 
     @Autowired
     private lateinit var jdbcClient: JdbcClient
@@ -139,7 +149,7 @@ class PaymentRequestConcurrencyIT {
 
             assertThat(paymentStatuses()).isEmpty()
             assertThat(outboxRows()).isEmpty()
-            verify(paymentResponsePublisher, never()).publish(any(), any())
+            verify(paymentResponsePublisher, never()).publish(any())
         }
     }
 
@@ -209,7 +219,7 @@ class PaymentRequestConcurrencyIT {
 
             // The response already sent goes out again: order-service may have missed it.
             val resent = argumentCaptor<OrderOutboxMessage>()
-            verify(paymentResponsePublisher, times(1)).publish(resent.capture(), any())
+            verify(paymentResponsePublisher, times(1)).publish(resent.capture())
             assertThat(resent.firstValue.sagaId).isEqualTo(sagaId)
             assertThat(resent.firstValue.payload.orderId).isEqualTo(orderId)
             assertThat(resent.firstValue.paymentStatus).isEqualTo(PaymentStatus.COMPLETED)
@@ -370,6 +380,51 @@ class PaymentRequestConcurrencyIT {
         createdAt = Clock.System.now(),
         paymentOrderStatus = status,
     )
+
+    @Nested
+    @DisplayName("Two instances' outbox relays")
+    inner class TwoInstances {
+
+        /**
+         * Two instances run the relay at the same time on its waiting rows, twice a batch: each relay takes a
+         * batch of its own, and every row is sent once and marked COMPLETED (see TwoRelays).
+         */
+        @Test
+        fun `send each response once`() {
+            // The rows the other tests left waiting would take part of the batches.
+            jdbcClient.sql("DELETE FROM payment.order_outbox WHERE outbox_status = 'STARTED'").update()
+            val sagaIds = List(2 * outboxRelayProperties.batchSize) { UUID.randomUUID().also(::addWaitingResponse) }
+            val twoRelays = TwoRelays()
+            whenever(paymentResponsePublisher.publish(any())).thenAnswer {
+                twoRelays.publish((it.arguments[0] as OrderOutboxMessage).sagaId)
+            }
+
+            twoRelays.run { orderOutboxRelay.processOutboxMessage() }
+
+            assertThat(twoRelays.sentIds()).containsExactlyInAnyOrderElementsOf(sagaIds)
+            assertThat(twoRelays.sentPerRelay()).containsExactly(outboxRelayProperties.batchSize, outboxRelayProperties.batchSize)
+            assertThat(outboxStatuses(sagaIds)).hasSize(sagaIds.size).containsOnly(OutboxStatus.COMPLETED)
+        }
+
+        private fun addWaitingResponse(sagaId: UUID) = orderOutbox.addResponse(
+            PaymentResponsePayload(
+                paymentId = UUID.randomUUID(),
+                customerId = customerId,
+                orderId = UUID.randomUUID(),
+                price = PRICE,
+                createdAt = java.time.Instant.now(),
+                paymentStatus = PaymentStatus.COMPLETED,
+            ),
+            PaymentStatus.COMPLETED, OutboxStatus.STARTED, sagaId,
+        )
+
+        private fun outboxStatuses(sagaIds: List<UUID>): List<OutboxStatus> =
+            jdbcClient.sql("SELECT saga_id, outbox_status FROM payment.order_outbox")
+                .query { row, _ -> row.getObject("saga_id", UUID::class.java) to OutboxStatus.valueOf(row.getString("outbox_status")) }
+                .list()
+                .filter { it.first in sagaIds }
+                .map { it.second }
+    }
 
     companion object {
         private const val UNIQUE_VIOLATION_SQL_STATE = "23505"

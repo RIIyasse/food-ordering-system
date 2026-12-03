@@ -8,7 +8,6 @@ import com.ilyasse.foodordering.common.domain.valueobject.PaymentStatus
 import com.ilyasse.foodordering.outbox.OutboxStatus
 import com.ilyasse.foodordering.payment.application.outbox.order.OrderOutbox
 import com.ilyasse.foodordering.payment.application.outbox.order.OrderOutboxMessage
-import com.ilyasse.foodordering.payment.application.outbox.order.OrderOutboxRelay
 import com.ilyasse.foodordering.payment.application.port.output.messaging.order.PaymentResponsePublisher
 import com.ilyasse.foodordering.payment.application.port.output.persistence.CreditEntryRepository
 import com.ilyasse.foodordering.payment.application.port.output.persistence.CreditHistoryRepository
@@ -56,7 +55,6 @@ class HandlePaymentRequestServiceTest {
         creditEntryRepository = creditEntryRepository,
         creditHistoryRepository = creditHistoryRepository,
         orderOutbox = orderOutbox,
-        orderOutboxRelay = OrderOutboxRelay(orderOutbox, publisher),
         paymentResponsePublisher = publisher,
     )
 
@@ -124,7 +122,7 @@ class HandlePaymentRequestServiceTest {
 
         handlePaymentRequestService.completePayment(request)
 
-        verify(publisher).publish(eq(alreadySent), any())
+        verify(publisher).publish(eq(alreadySent))
         verify(paymentRepository, never()).save(any())
         verify(orderOutboxRepository, never()).save(any())
     }

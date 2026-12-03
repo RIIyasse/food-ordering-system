@@ -20,4 +20,7 @@ class CustomerOutboxRepositoryImpl(
         jpaRepository.findByOutboxStatusOrderByCreatedAt(outboxStatus).map(mapper::toMessage)
 
     override fun deleteByOutboxStatus(outboxStatus: OutboxStatus) = jpaRepository.deleteByOutboxStatus(outboxStatus)
+
+    override fun claim(outboxStatus: OutboxStatus, limit: Int): List<CustomerOutboxMessage> =
+        jpaRepository.claim(outboxStatus.name, limit).map(mapper::toMessage)
 }

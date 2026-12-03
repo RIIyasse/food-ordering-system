@@ -32,4 +32,7 @@ class RestaurantApprovalOutboxRepositoryImpl(
 
     override fun deleteByTypeAndOutboxStatusAndSagaStatus(type: String, outboxStatus: OutboxStatus, vararg sagaStatus: SagaStatus) =
         jpaRepository.deleteByTypeAndOutboxStatusAndSagaStatusIn(type, outboxStatus, sagaStatus.toList())
+
+    override fun claim(type: String, outboxStatus: OutboxStatus, limit: Int, vararg sagaStatus: SagaStatus): List<RestaurantApprovalOutboxMessage> =
+        jpaRepository.claim(type, outboxStatus.name, sagaStatus.map { it.name }, limit).map(mapper::toMessage)
 }

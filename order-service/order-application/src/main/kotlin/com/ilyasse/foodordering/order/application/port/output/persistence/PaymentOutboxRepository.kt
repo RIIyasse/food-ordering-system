@@ -16,4 +16,10 @@ interface PaymentOutboxRepository {
 
     fun deleteByTypeAndOutboxStatusAndSagaStatus(type: String, outboxStatus: OutboxStatus, vararg sagaStatus: SagaStatus)
 
+    /**
+     * Locks and returns, oldest first, at most [limit] rows of [type] with [outboxStatus] and one of [sagaStatus], skipping the rows another transaction holds.
+     * Call it in a transaction: the locks last until it ends.
+     */
+    fun claim(type: String, outboxStatus: OutboxStatus, limit: Int, vararg sagaStatus: SagaStatus): List<PaymentOutboxMessage>
+
 }

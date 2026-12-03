@@ -1,10 +1,12 @@
 package com.ilyasse.foodordering.customer.bootstrap
 
-import com.ilyasse.foodordering.common.test.NoKafka
 import com.ilyasse.foodordering.common.domain.result.Result
+import com.ilyasse.foodordering.common.test.NoKafka
+import com.ilyasse.foodordering.common.test.TwoRelays
 import com.ilyasse.foodordering.customer.application.error.CustomerError
 import com.ilyasse.foodordering.customer.application.outbox.CustomerEventType
 import com.ilyasse.foodordering.customer.application.outbox.CustomerOutbox
+import com.ilyasse.foodordering.customer.application.outbox.CustomerOutboxMessage
 import com.ilyasse.foodordering.customer.application.outbox.CustomerOutboxRelay
 import com.ilyasse.foodordering.customer.application.port.output.messaging.CustomerEventPublisher
 import com.ilyasse.foodordering.customer.application.port.output.persistence.CustomerOutboxRepository
@@ -14,15 +16,17 @@ import com.ilyasse.foodordering.customer.application.usecase.deletecustomer.Dele
 import com.ilyasse.foodordering.customer.application.usecase.deletecustomer.dto.DeleteCustomerCommand
 import com.ilyasse.foodordering.customer.application.usecase.updatecustomer.UpdateCustomerUseCase
 import com.ilyasse.foodordering.customer.application.usecase.updatecustomer.dto.UpdateCustomerCommand
+import com.ilyasse.foodordering.outbox.OutboxRelayProperties
 import com.ilyasse.foodordering.outbox.OutboxStatus
 import jakarta.validation.ConstraintViolationException
+import java.util.UUID
+import java.util.concurrent.CompletableFuture
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
-import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
@@ -36,7 +40,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
-import java.util.UUID
 
 /**
  * The customer use cases on a real PostgreSQL: every change to a customer and the outbox row announcing it are
@@ -72,6 +75,9 @@ class CustomerOutboxIT {
     private lateinit var customerOutboxRelay: CustomerOutboxRelay
 
     @Autowired
+    private lateinit var outboxRelayProperties: OutboxRelayProperties
+
+    @Autowired
     private lateinit var jdbcClient: JdbcClient
 
     // A spy, so a test can make the outbox write fail after the customer was written.
@@ -102,10 +108,7 @@ class CustomerOutboxIT {
         @Test
         fun `the relay marks a row COMPLETED once the message bus acknowledged it`() {
             val customerId = createCustomer()
-            doAnswer {
-                @Suppress("UNCHECKED_CAST")
-                (it.arguments[1] as (Any, OutboxStatus) -> Unit)(it.arguments[0], OutboxStatus.COMPLETED)
-            }.whenever(customerEventPublisher).publish(any(), any())
+            whenever(customerEventPublisher.publish(any())).thenReturn(CompletableFuture.completedFuture(OutboxStatus.COMPLETED))
 
             customerOutboxRelay.processOutboxMessage()
 
@@ -190,6 +193,32 @@ class CustomerOutboxIT {
             .param(customerId.toString())
             .query { row, _ -> OutboxStatus.valueOf(row.getString("outbox_status")) }
             .list()
+
+    @Nested
+    @DisplayName("Two instances' outbox relays")
+    inner class TwoInstances {
+
+        /**
+         * Two instances run the relay at the same time on its waiting rows, twice a batch: each relay takes a
+         * batch of its own, and every row is sent once and marked COMPLETED (see TwoRelays).
+         */
+        @Test
+        fun `send each event once`() {
+            // The rows the other tests left waiting would take part of the batches.
+            jdbcClient.sql("DELETE FROM customer.customer_outbox WHERE outbox_status = 'STARTED'").update()
+            val customerIds = List(2 * outboxRelayProperties.batchSize) { createCustomer() }
+            val twoRelays = TwoRelays()
+            whenever(customerEventPublisher.publish(any())).thenAnswer {
+                twoRelays.publish((it.arguments[0] as CustomerOutboxMessage).payload.customerId)
+            }
+
+            twoRelays.run { customerOutboxRelay.processOutboxMessage() }
+
+            assertThat(twoRelays.sentIds()).containsExactlyInAnyOrderElementsOf(customerIds)
+            assertThat(twoRelays.sentPerRelay()).containsExactly(outboxRelayProperties.batchSize, outboxRelayProperties.batchSize)
+            assertThat(customerIds.flatMap(::outboxStatuses)).hasSize(customerIds.size).containsOnly(OutboxStatus.COMPLETED)
+        }
+    }
 
     companion object {
         @Container

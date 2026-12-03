@@ -79,6 +79,8 @@ environment variables in Kubernetes (Spring's relaxed binding), where the Deploy
 | `KAFKA_CONFIG_SCHEMA_REGISTRY_URL` | all | `http://localhost:8081` |
 | `GROQ_API_KEY` | order-service (secret) | none: set it in the environment, also for `bootRun` |
 | `SPRING_FLYWAY_LOCATIONS` | all, optional | `classpath:db/migration,classpath:db/seed-data` to add the demo rows |
+| `OUTBOX_RELAY_BATCH_SIZE` | all, optional | `50` (the default): rows one relay run claims |
+| `OUTBOX_RELAY_SEND_TIMEOUT` | all, optional | `5s` (the default): how long a run waits for Kafka |
 
 The schema and the connection settings (`currentSchema`, `stringtype=unspecified`, ...) stay in each service's
 datasource URL: only the address changes between environments. A missing variable stops the service at startup.

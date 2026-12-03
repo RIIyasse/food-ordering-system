@@ -8,6 +8,7 @@ import com.ilyasse.foodordering.restaurant.adapter.messaging.mapper.toAvro
 import com.ilyasse.foodordering.restaurant.application.outbox.order.OrderOutboxMessage
 import com.ilyasse.foodordering.restaurant.application.port.output.messaging.order.RestaurantApprovalResponsePublisher
 import org.springframework.stereotype.Component
+import java.util.concurrent.CompletableFuture
 
 /** Sends the approval responses of the order outbox to the restaurant-approval-response topic. */
 @Component
@@ -16,14 +17,11 @@ class RestaurantApprovalResponseKafkaPublisher(
     private val kafkaProducer: KafkaProducer<String, RestaurantApprovalResponseAvroModel>,
 ) : RestaurantApprovalResponsePublisher {
 
-    override fun publish(
-        orderOutboxMessage: OrderOutboxMessage,
-        outboxCallback: (OrderOutboxMessage, OutboxStatus) -> Unit,
-    ) = kafkaProducer.sendOutboxMessage(
-        topicName = restaurantMessagingConfigData.restaurantApprovalResponseTopicName,
-        sagaId = orderOutboxMessage.sagaId,
-        onResult = { status -> outboxCallback(orderOutboxMessage, status) },
-    ) {
-        orderOutboxMessage.payload.toAvro(orderOutboxMessage.sagaId)
-    }
+    override fun publish(orderOutboxMessage: OrderOutboxMessage): CompletableFuture<OutboxStatus> =
+        kafkaProducer.sendOutboxMessage(
+            topicName = restaurantMessagingConfigData.restaurantApprovalResponseTopicName,
+            sagaId = orderOutboxMessage.sagaId,
+        ) {
+            orderOutboxMessage.payload.toAvro(orderOutboxMessage.sagaId)
+        }
 }

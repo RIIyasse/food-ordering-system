@@ -8,6 +8,7 @@ import com.ilyasse.foodordering.payment.adapter.messaging.mapper.toAvro
 import com.ilyasse.foodordering.payment.application.outbox.order.OrderOutboxMessage
 import com.ilyasse.foodordering.payment.application.port.output.messaging.order.PaymentResponsePublisher
 import org.springframework.stereotype.Component
+import java.util.concurrent.CompletableFuture
 
 /** Sends the payment responses of the order outbox to the payment-response topic. */
 @Component
@@ -16,14 +17,11 @@ class PaymentResponseKafkaPublisher(
     private val kafkaProducer: KafkaProducer<String, PaymentResponseAvroModel>,
 ) : PaymentResponsePublisher {
 
-    override fun publish(
-        orderOutboxMessage: OrderOutboxMessage,
-        outboxCallback: (OrderOutboxMessage, OutboxStatus) -> Unit,
-    ) = kafkaProducer.sendOutboxMessage(
-        topicName = paymentMessagingConfigData.paymentResponseTopicName,
-        sagaId = orderOutboxMessage.sagaId,
-        onResult = { status -> outboxCallback(orderOutboxMessage, status) },
-    ) {
-        orderOutboxMessage.payload.toAvro(orderOutboxMessage.sagaId)
-    }
+    override fun publish(orderOutboxMessage: OrderOutboxMessage): CompletableFuture<OutboxStatus> =
+        kafkaProducer.sendOutboxMessage(
+            topicName = paymentMessagingConfigData.paymentResponseTopicName,
+            sagaId = orderOutboxMessage.sagaId,
+        ) {
+            orderOutboxMessage.payload.toAvro(orderOutboxMessage.sagaId)
+        }
 }

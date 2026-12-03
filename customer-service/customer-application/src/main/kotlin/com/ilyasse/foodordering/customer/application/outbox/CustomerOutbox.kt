@@ -5,6 +5,7 @@ import com.ilyasse.foodordering.customer.domain.event.CustomerEvent
 import com.ilyasse.foodordering.outbox.OutboxStatus
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 
@@ -18,6 +19,14 @@ class CustomerOutbox(private val customerOutboxRepository: CustomerOutboxReposit
     @Transactional(readOnly = true)
     fun findByOutboxStatus(outboxStatus: OutboxStatus): List<CustomerOutboxMessage> =
         customerOutboxRepository.findByOutboxStatus(outboxStatus)
+
+    /**
+     * The oldest rows to send, locked for the relay's transaction (FOR UPDATE SKIP LOCKED): another instance's relay
+     * skips them. MANDATORY: without the caller's transaction the locks would end as soon as they are taken.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun claim(outboxStatus: OutboxStatus, limit: Int): List<CustomerOutboxMessage> =
+        customerOutboxRepository.claim(outboxStatus, limit)
 
     @Transactional
     fun save(customerOutboxMessage: CustomerOutboxMessage) {

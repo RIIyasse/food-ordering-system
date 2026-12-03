@@ -25,4 +25,7 @@ class OrderOutboxRepositoryImpl(
 
     override fun deleteByTypeAndOutboxStatus(type: String, outboxStatus: OutboxStatus) =
         jpaRepository.deleteByTypeAndOutboxStatus(type, outboxStatus)
+
+    override fun claim(type: String, outboxStatus: OutboxStatus, limit: Int): List<OrderOutboxMessage> =
+        jpaRepository.claim(type, outboxStatus.name, limit).map(mapper::toMessage)
 }

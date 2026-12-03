@@ -5,7 +5,6 @@ import com.ilyasse.foodordering.common.domain.valueobject.PaymentStatus
 import com.ilyasse.foodordering.outbox.OutboxStatus
 import com.ilyasse.foodordering.payment.application.exception.PaymentApplicationServiceException
 import com.ilyasse.foodordering.payment.application.outbox.order.OrderOutbox
-import com.ilyasse.foodordering.payment.application.outbox.order.OrderOutboxRelay
 import com.ilyasse.foodordering.payment.application.outbox.order.toPaymentResponse
 import com.ilyasse.foodordering.payment.application.port.output.messaging.order.PaymentResponsePublisher
 import com.ilyasse.foodordering.payment.application.port.output.persistence.CreditEntryRepository
@@ -36,7 +35,6 @@ internal class HandlePaymentRequestService(
     private val creditEntryRepository: CreditEntryRepository,
     private val creditHistoryRepository: CreditHistoryRepository,
     private val orderOutbox: OrderOutbox,
-    private val orderOutboxRelay: OrderOutboxRelay,
     private val paymentResponsePublisher: PaymentResponsePublisher,
 ) : HandlePaymentRequestUseCase {
     private val logger = LoggerFactory.getLogger(javaClass)
@@ -111,7 +109,8 @@ internal class HandlePaymentRequestService(
         val sentResponse = orderOutbox.findSentBySagaIdAndPaymentStatus(paymentRequest.sagaId, paymentStatus)
             ?: return false
         logger.info("Payment request with saga id: {} is already answered, sending the response again", paymentRequest.sagaId)
-        paymentResponsePublisher.publish(sentResponse, orderOutboxRelay::updateOutboxStatus)
+        // The row was sent once and stays COMPLETED: a failure of this second send is only logged.
+        paymentResponsePublisher.publish(sentResponse)
         return true
     }
 }

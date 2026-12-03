@@ -93,10 +93,16 @@ Documentation
       JSON only, and stopped at startup without `KAFKA_CONFIG_BOOTSTRAP_SERVERS` or `DATABASE_HOST`.
 
 #### 4. Outbox relays safe with several replicas
-- [ ] Make each relay claim its rows (`SELECT ... FOR UPDATE SKIP LOCKED`, or ShedLock on the scheduled method).
+- [x] Make each relay claim its rows: one transaction per run claims the oldest `STARTED` rows
+      (`FOR UPDATE SKIP LOCKED`, `outbox-relay.batch-size`, 50), sends them together, waits for Kafka's
+      acknowledgements (`outbox-relay.send-timeout`, 5 s) and records `COMPLETED` or `FAILED` before committing. The
+      publishers return a `CompletableFuture<OutboxStatus>` instead of calling back (`awaitSends` in `outbox`).
 - [ ] Retry `FAILED` outbox rows instead of leaving them forever (see PLAN-0001's notes), with the consumer guard
-      against older events.
-- [ ] Concurrency test: two relays on the same table send each row once.
+      against older events. Until then customer-service stays at one replica: two relays send different rows at the
+      same time, so two events of one customer can arrive in the wrong order.
+- [x] Concurrency test: two relays on the same table send each row once (`TwoRelays` in `common:common-test`, one test
+      per relay). Checked by breaking the query: without `SKIP LOCKED` the rows end `FAILED`, without a lock they are
+      sent twice and the status update fails on the version.
 
 ### Phase 1: local Kubernetes (kind)
 
@@ -184,6 +190,18 @@ Decisions or findings made while implementing go here.
   platform's, and an overlay that forgot them would break the enum columns. Fits CloudNativePG's per-user secrets
   (`host`, `port`, `dbname`) and the Cloud SQL Auth Proxy (`localhost`). Spring Boot leaves an unresolved placeholder
   as is: a missing `DATABASE_HOST` stops the service with `UnknownHostException: ${database.host}`.
+- 2026-12-03, relays claim their rows in the service (`FOR UPDATE SKIP LOCKED`) rather than: rows owned by the
+  instance that wrote them (a replaced pod leaves its rows unsent, and taking them over needs the same locks); or one
+  separate relay application per service (Kubernetes does not guarantee a single instance, so it still needs a lock,
+  plus four more deployables reading the services' tables). Change data capture (Debezium's outbox router) would
+  remove the polling: a later ADR if the outbox becomes central.
+- 2026-12-03, the relay waits for the acknowledgements inside its transaction instead of updating the row in Kafka's
+  callback: with the callback, a row stayed `STARTED` until Kafka answered and the next run (one second later) sent it
+  again, even with one instance. The cost: a run holds one connection and its rows' locks until Kafka answers, at most
+  `send-timeout`; a saga step updating one of those rows waits for the commit.
+- 2026-12-03, a send not acknowledged within `send-timeout` is `FAILED`, and one that could not be sent at all (the
+  record could not be built, the schema registry is down) stays `STARTED` for the next run, as before. The re-send of
+  an already answered request (payment and restaurant services) no longer updates the row: it was sent once.
 - 2026-12-03, JSON logs in the Elastic Common Schema: Cloud Logging reads the JSON fields but takes the severity from
   a `severity` field, not ECS's `log.level`. Phase 4 (task 11) maps it (`logging.structured.json.rename`, or a custom
   format) so GKE shows warnings and errors with their level.
