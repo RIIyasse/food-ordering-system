@@ -5,7 +5,7 @@ status: accepted
 services: [customer-service, order-service, payment-service, restaurant-service]
 plan: ../plans/0003-kubernetes-deployment.md
 created: 2026-12-01
-updated: 2026-12-03
+updated: 2026-12-04
 supersedes: —
 superseded-by: —
 ---
@@ -91,8 +91,27 @@ Rules that come with this decision:
    restaurant view.
 6. **Only customer-service and order-service are exposed** outside the cluster; payment-service and
    restaurant-service have no REST API and stay internal.
-7. **Secrets come from the platform**: Kubernetes Secrets created by a script locally, Secret Manager on GCP.
-8. **Infrastructure as code**: the GCP project, network, GKE, Cloud SQL, Artifact Registry and IAM are Terraform.
+7. **Secrets come from the platform**: Kubernetes Secrets created by a script locally, Secret Manager on GCP
+   (deferred: see the amendment).
+8. **Infrastructure as code**: the GCP project, network, GKE, Cloud SQL, Artifact Registry and IAM are Terraform
+   (deferred: see the amendment).
+
+### Amendment (2026-12-04): GKE in its cheapest form first
+
+The first GCP deployment is not production: it shows the system running on GKE, at the lowest cost. Until it must be
+production-ready, `overlays/gcp` runs:
+
+- **One GKE Autopilot cluster on Spot pods.** The GKE free tier pays the fee of one Autopilot cluster; Spot pods cost
+  60 to 91% less, and Kubernetes restarts them when Google takes them back.
+- **PostgreSQL with CloudNativePG and Kafka with Strimzi (one KRaft node) inside the cluster**, from the same manifests
+  as kind, instead of Cloud SQL and a managed Kafka. Managed Service for Apache Kafka would cost more than the rest
+  together, even when idle.
+- **`gcloud` scripts (`deploy/gcp`) instead of Terraform**, and Kubernetes Secrets from `create-secrets.sh` instead of
+  Secret Manager.
+
+The rest of this decision does not change: the GKE target, the Kustomize overlays, the Gateway API, Artifact Registry.
+Cloud SQL, Secret Manager, Terraform and a managed Kafka stay the target for production (PLAN-0003, task 12). The
+cluster is deleted after each session; running all the time, it costs about $30 to $70 a month.
 
 ## Options considered
 
@@ -110,10 +129,10 @@ Rules that come with this decision:
 | GCP compute | **GKE Autopilot** | **Chosen** | No nodes to manage, pay per pod. |
 | | GKE Standard | Rejected | Node pools to size and upgrade, for no need of this project. |
 | | Cloud Run | Rejected | The services are long-running Kafka consumers with scheduled relays, not request-driven. |
-| GCP PostgreSQL | **Cloud SQL** + Auth Proxy, Workload Identity | **Chosen** | Managed backups, patches and failover; no database keys in pods. |
-| | CloudNativePG on GKE | Rejected | Same as local, but the database is the part most worth not operating. |
-| GCP Kafka | Managed Service for Apache Kafka | **To decide** | Least to operate; check that its schema registry works with the Confluent Avro serializers, otherwise keep Confluent Schema Registry in the cluster. |
-| | Strimzi on GKE | **To decide** | Identical to local; brokers, storage and upgrades are ours to operate. |
+| GCP PostgreSQL | **Cloud SQL** + Auth Proxy, Workload Identity | **Chosen** (production; deferred by the amendment) | Managed backups, patches and failover; no database keys in pods. |
+| | CloudNativePG on GKE | Rejected (production); **chosen until then** | Same as local, but the database is the part most worth not operating. Cheapest while the deployment is not production. |
+| GCP Kafka | Managed Service for Apache Kafka | **To decide** (production) | Least to operate; check that its schema registry works with the Confluent Avro serializers, otherwise keep Confluent Schema Registry in the cluster. |
+| | Strimzi on GKE | **Chosen until production**; to decide after | Identical to local; brokers, storage and upgrades are ours to operate. Far cheaper than the managed service. |
 | | Confluent Cloud | Rejected (for now) | Fits the Confluent serializers best, but adds a second vendor and billing. |
 
 ## Consequences
