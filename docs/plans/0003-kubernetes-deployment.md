@@ -4,7 +4,7 @@ title: Run the services on local Kubernetes (kind), then deploy them to GKE
 implements: ../adr/0003-kubernetes-deployment.md
 status: in-progress
 created: 2026-12-01
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # PLAN-0003: Run the services on local Kubernetes, then on GKE
@@ -154,37 +154,57 @@ Documentation
       an order for the demo customer goes PENDING → PAID → APPROVED; a customer created through customer-service is
       accepted by order-service; orders survive a restart of the services.
 
-### Phase 2: Google Cloud foundations (Terraform, `deploy/terraform`)
+### Phase 2: Google Cloud platform (`gcloud` scripts, `deploy/gcp`, no Terraform yet)
+
+Cheapest setup for now (see notes, 2026-12-04): one GKE Autopilot cluster on Spot pods, with PostgreSQL
+(CloudNativePG) and Kafka (Strimzi) inside it, as on kind. Managed services and Terraform come later (task 12).
 
 #### 8. Project and platform
-- [ ] Decide the Kafka option (Managed Service for Apache Kafka or Strimzi on GKE), and record it in this plan's notes.
-- [ ] VPC and subnet, GKE Autopilot cluster with Workload Identity.
-- [ ] Artifact Registry repository for the images.
-- [ ] Cloud SQL for PostgreSQL (private IP), one database user per service.
-- [ ] Kafka cluster and topics (managed service, or Strimzi as locally); schema registry.
-- [ ] Secret Manager secrets: database passwords, `GROQ_API_KEY`; Google service accounts bound to the Kubernetes
-      service accounts.
-- [ ] Remote Terraform state in a GCS bucket.
+- [x] Decide the Kafka option: Strimzi on GKE, one KRaft node, as locally (notes, 2026-12-04).
+- [ ] `deploy/gcp/up.sh` with `gcloud`: enable the `container` and `artifactregistry` APIs, create the GKE Autopilot
+      cluster `food-ordering` (one per billing account: the free tier pays its cluster fee) with the Gateway API on,
+      `get-credentials`. Safe to run again, like `deploy/local/up.sh`.
+- [ ] Artifact Registry Docker repository `food-ordering`, in the cluster's region;
+      `gcloud auth configure-docker <region>-docker.pkg.dev`.
+- [ ] Operators as in `deploy/local/up.sh`: CloudNativePG, Strimzi in `food-ordering`. No Envoy Gateway: GKE's Gateway
+      controller takes its place.
+- [ ] Secrets with `deploy/local/create-secrets.sh` (it uses the current context), not Secret Manager.
+- [ ] Platform: `deploy/local/postgresql` and `deploy/local/kafka` through a `deploy/gcp` kustomization that patches
+      them (Spot pods, resource requests). Move them to a shared folder if the patches get large.
+- [ ] `deploy/gcp/down.sh`: delete the cluster, then check that no disk or load balancer is left
+      (`gcloud compute disks list`, `gcloud compute forwarding-rules list`): they are billed on their own.
 
 ### Phase 3: deploy to GKE
 
 #### 9. GCP overlay
-- [ ] `deploy/overlays/gcp`: Artifact Registry images, Cloud SQL Auth Proxy sidecar (or the Java connector), Kafka and
-      schema registry addresses, secrets from Secret Manager, larger resource requests.
-- [ ] Gateway API `Gateway` + `HTTPRoute`s with a Google-managed certificate for customer-service and order-service.
-- [ ] Seed data off (`db/seed-data` not in `spring.flyway.locations`).
-- [ ] Deploy, then run the customer → order check against the public URL.
+- [ ] `deploy/overlays/gcp`: Artifact Registry images (`images:`), the same in-cluster addresses as the local
+      `platform` ConfigMap, seed data off (`db/seed-data` not in `spring.flyway.locations`).
+- [ ] Spot pods for every workload (`nodeSelector: cloud.google.com/gke-spot: "true"`) and small requests: Autopilot
+      bills what the pods request.
+- [ ] Gateway API `Gateway` with a GKE `GatewayClass` (external HTTP) and the base's `HTTPRoute`s. HTTPS with a
+      Google-managed certificate once there is a domain. The load balancer costs about $18 a month: for short tests,
+      `kubectl port-forward` is enough.
+- [ ] Build and push: `bootBuildImage --publishImage` with the Artifact Registry image name, tagged with the commit SHA.
+- [ ] Deploy, then run the customer → order check against the public URL (or the port-forward).
 
 ### Phase 4: CI/CD and operations
 
 #### 10. Pipeline
 - [ ] On every push: `./gradlew build` (tests on Testcontainers).
-- [ ] On `master`: `bootBuildImage --publishImage` to Artifact Registry, tagged with the commit SHA.
-- [ ] Deploy with `kubectl apply -k deploy/overlays/gcp` (or Cloud Deploy for staged rollouts).
+- [ ] On `main`: `bootBuildImage --publishImage` to Artifact Registry, tagged with the commit SHA.
+- [ ] Deploy with `kubectl apply -k deploy/overlays/gcp`.
 
 #### 11. Observability
 - [ ] Micrometer metrics to Cloud Monitoring; JSON logs to Cloud Logging, searchable by saga id.
 - [ ] Alerts: outbox rows `STARTED` for more than a minute or `FAILED`, consumer lag, 5xx rate.
+
+#### 12. Later: managed and reproducible (when the cost is worth it)
+- [ ] Terraform (`deploy/terraform`, state in a GCS bucket) for the project, network, cluster, registry and IAM.
+- [ ] Cloud SQL for PostgreSQL (private IP) with the Auth Proxy and Workload Identity, instead of CloudNativePG. It
+      needs the same schema and grant SQL as `deploy/local/postgresql`.
+- [ ] Secret Manager for the database passwords and `GROQ_API_KEY`.
+- [ ] Managed Service for Apache Kafka, if its schema registry works with the Confluent Avro serializers.
+- [ ] Regular pods instead of Spot, more replicas, Cloud Deploy for staged rollouts.
 
 ## Notes
 
@@ -263,3 +283,11 @@ Decisions or findings made while implementing go here.
 - 2026-12-03, `up.sh` re-runs everything and restarts the services rather than checking what changed: the images keep
   the tag `1.0.0-SNAPSHOT`, so a new image does not change the Deployment and only a restart picks it up. Phase 4
   tags images with the commit SHA, which makes the restart unnecessary on GKE.
+- 2026-12-04, GKE in its cheapest form, without Terraform, Cloud SQL or managed Kafka for now (this defers part of
+  ADR-0003's GCP choices, task 12): Managed Service for Apache Kafka bills vCPU and RAM by the hour plus four
+  endpoints, so it would cost more than the rest together even when idle; Cloud SQL `db-f1-micro` is cheap (~$10 a
+  month) but shared-core without an SLA, and needs the Auth Proxy and Workload Identity. CloudNativePG and Strimzi in
+  the cluster reuse the kind manifests, so the GCP overlay stays small. One Autopilot cluster is free (GKE free tier,
+  $74.40 a month of credit); Spot pods cost 60 to 91% less and restart when Google takes them back, fine for a
+  non-production setup. Estimate: $30 to $70 a month running all the time, almost nothing if the cluster is deleted
+  after each session.
