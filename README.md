@@ -185,6 +185,8 @@ The `infrastructure` build holds the modules shared by the services: `kafka` (co
 `outbox` and `saga`.
 The services work together through the order saga: see [docs/saga.md](docs/saga.md) for the events they
 exchange and what happens when a payment fails or a restaurant rejects an order.
+The outbox relays are planned to be replaced by change data capture with Debezium: see
+[docs/outbox-cdc.md](docs/outbox-cdc.md) for how it works and its pros and cons ([ADR-0004](docs/adr/0004-outbox-cdc-debezium.md)).
 The shared build logic was extracted to convention plugins located in the `build-logic` included build (shared with `infrastructure`).
 
 This project uses a version catalog (see `gradle/libs.versions.toml`) to declare and version dependencies

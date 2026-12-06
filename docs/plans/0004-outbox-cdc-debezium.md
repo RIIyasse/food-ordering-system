@@ -1,0 +1,116 @@
+---
+id: PLAN-0004
+title: Publish the outbox events with Debezium, service by service, then remove the polling relays
+implements: ../adr/0004-outbox-cdc-debezium.md
+status: todo
+created: 2026-12-06
+updated: 2026-12-06
+---
+
+# PLAN-0004: Publish the outbox events with Debezium, then remove the polling relays
+
+Implements [ADR-0004](../adr/0004-outbox-cdc-debezium.md). How it works: [docs/outbox-cdc.md](../outbox-cdc.md).
+
+Order: phase 0, phase 1 (customer-service, the pilot), phase 2 (order, payment, restaurant), phase 3. Each service
+moves on its own. Its relay stays until Debezium sends its events, so nothing is ever without a sender.
+
+## Tasks
+
+### Phase 0: platform (kind)
+
+#### 1. PostgreSQL ready for logical decoding
+- [ ] `deploy/local/postgresql/cluster.yaml`: `postgresql.parameters`: `wal_level: logical` (set explicitly),
+      `max_slot_wal_keep_size: 512MB` (below the 1Gi volume), `max_replication_slots` and `max_wal_senders` big
+      enough for one slot per database plus CloudNativePG's own.
+- [ ] A `debezium` role in `managed.roles` (`login: true`, `replication: true`), password from a `db-debezium` Secret
+      created by `create-secrets.sh`.
+- [ ] Grants: `USAGE` on the four schemas and `SELECT` on `outbox_event` only, given by each service's Flyway
+      migration (the table owner), so a new table never needs a platform change.
+- [ ] A CloudNativePG `Publication` `outbox_publication` that lists the `outbox_event` tables. Debezium does not create
+      it (`publication.autocreate.mode: disabled`), because the `debezium` user does not own the tables.
+
+#### 2. Kafka Connect with Debezium
+- [ ] Image: Strimzi's Kafka image plus the Debezium PostgreSQL connector plugin (pinned version), built by
+      `deploy/local/up.sh` and loaded with `kind load` (Strimzi's `build` needs a registry, kind has none).
+- [ ] `deploy/local/kafka/connect.yaml`: one `KafkaConnect` replica, `use-connector-resources: true`, small heap
+      (`-Xmx384m`), internal topics with replication factor 1.
+- [ ] `deploy/local/kafka/connector-outbox.yaml`: one `KafkaConnector` (PostgreSQL connector, `plugin.name: pgoutput`,
+      `slot.name: outbox_slot`, `publication.name: outbox_publication`, `table.include.list` of the `outbox_event`
+      tables, `heartbeat.interval.ms: 10000`, `snapshot.mode: no_data`).
+- [ ] Outbox Event Router: `table.field.event.key: aggregateid`, `route.by.field: aggregatetype`,
+      `route.topic.replacement: ${routedByValue}`, `table.fields.additional.placement:
+      type:header:eventType,traceparent:header:traceparent`, value converter `io.debezium.converters.BinaryDataConverter`,
+      key converter `StringConverter` (the keys stay the saga or customer id as a string).
+- [ ] Check that the delete of the same transaction produces no message (the Event Router drops it) and no tombstone.
+- [ ] README "Run on kind": Connect pod, connector status (`kubectl get kafkaconnector`), memory added.
+
+### Phase 1: customer-service (pilot)
+
+#### 3. Write the event to `outbox_event`
+- [ ] `V4__outbox_event.sql`: table `customer.outbox_event` (rule 1 of the ADR), grant `SELECT` to `debezium`.
+- [ ] A shared writer in `infrastructure/outbox`: `OutboxEventWriter.write(aggregateType, aggregateId, type, record)`
+      serializes the Avro record with `KafkaAvroSerializer` (topic = `aggregateType`, so the subject is unchanged),
+      inserts it and deletes it, inside the caller's transaction (`MANDATORY` propagation).
+- [ ] Register the schemas at startup (`auto.register.schemas: false` in the `k8s` profile, one registration per
+      schema in a startup check) so that a write never waits for a first registration.
+- [ ] Feature flag `outbox.publisher: relay | cdc` (default `relay`). With `cdc`, the use case writes to
+      `outbox_event` and the relay and cleaner beans are not created.
+
+#### 4. Switch and check
+- [ ] Integration test with Testcontainers (PostgreSQL with `wal_level=logical`, Kafka, Schema Registry, Debezium
+      Connect): a customer change reaches the `customer` topic with the same key, Avro schema id and payload as with
+      the relay, and order-service's `CustomerSyncIT` consumer accepts it.
+- [ ] Test: Connect restarted during a burst. Every event arrives at least once and in commit order for each key.
+- [ ] Switch the local overlay to `cdc`, run `up.sh`, create and update a customer, check order-service's table.
+- [ ] Measure: delay commit → topic, database queries per second at rest, before and after.
+
+### Phase 2: order, payment, restaurant (saga state out of the outbox tables)
+
+Expand and contract, because the migrations must work with the previous release:
+
+#### 5. Expand
+- [ ] order-service `V4__saga_state_and_outbox_event.sql`: `order.outbox_event`; new tables `payment_saga`
+      and `restaurant_approval_saga` with the saga columns (`id`, `saga_id`, `type`, `saga_status`, `order_status`,
+      `version`, `created_at`); copy the open sagas. Same for payment-service (`payment_status`) and
+      restaurant-service (`approval_status`).
+- [ ] The saga steps and the request handlers write the saga state to the new tables and the message to
+      `outbox_event` (via `OutboxEventWriter`) when the flag is `cdc`. A compensation writes a new refund event; it no
+      longer rewrites the payload of an existing row.
+- [ ] The idempotency checks read the saga tables (`saga_status`, `payment_status`, `approval_status`), not
+      `outbox_status`.
+- [ ] Add the three `outbox_event` tables to the publication and to `table.include.list`.
+
+#### 6. Tests
+- [ ] `OrderSagaTest` and the saga steps' tests on the new tables.
+- [ ] One end-to-end test per saga scenario of docs/saga.md (paid and approved, payment failed, restaurant rejected and
+      refunded) through Debezium.
+- [ ] `OrderSagaConcurrencyTest`: the same response twice still changes the saga once.
+
+#### 7. Switch
+- [ ] Flag `cdc` in the local overlay for the three services, then on GKE.
+- [ ] Wait until no relay has a `STARTED` row left, then remove the old relay path.
+
+### Phase 3: contract and documentation
+
+#### 8. Remove the relays
+- [ ] Remove the relays, cleaners, `OutboxSends`, `nextAttempt`, `OutboxRelayProperties`, the `outbox-scheduler-*`
+      settings, the `outbox.publisher` flag, and `TwoRelays` with its tests.
+- [ ] Migrations that drop `outbox_status`, `attempts`, `processed_at`, the `outbox_status` types and the old tables.
+- [ ] README: remove `OUTBOX_RELAY_*` from "Configuration"; describe the connector.
+
+#### 9. Operations
+- [ ] Alerts: connector or task not `RUNNING`; slot lag (`pg_wal_lsn_diff(pg_current_wal_lsn(),
+      confirmed_flush_lsn)`) above a threshold; slot `wal_status` = `lost`.
+- [ ] Runbook in docs/outbox-cdc.md: restart a failed task; recreate a lost slot; replay events.
+- [ ] Failover: enable failover slots (`slot.failover: true` in Debezium, CloudNativePG replica slot sync) before the
+      production database has more than one instance.
+- [ ] `overlays/gcp`: Connect and connector like local; measure the added cost.
+- [ ] Update docs/saga.md (tables, "Kafka is down after the commit") and ADR index status.
+
+## Notes
+
+Decisions or findings made while implementing go here.
+
+- After the database split (ADR-0003, later evolution), each service database gets its own connector, slot and
+  publication (`<service>_outbox_slot`, `<service>_outbox_publication`). Until then, one `outbox_slot` and one
+  `outbox_publication` cover the shared database.
