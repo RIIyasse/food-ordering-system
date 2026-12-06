@@ -54,3 +54,6 @@ infrastructure/docker-compose/postgresql/volumes/pgadmin-data/**
 
 # Secrets of the local Kubernetes cluster (deploy/local/create-secrets.sh)
 deploy/local/.env
+
+# Local HTML reports (not shared through git)
+.report/
