@@ -1,0 +1,45 @@
+# Sends the inserts of the outbox_event tables to Kafka (ADR-0004; how it works: docs/outbox-cdc.md).
+# Not in kustomization.yaml: up.sh applies it last, once outbox_publication exists. A slot created before its publication
+# cannot decode the WAL written in between, and the connector would fail until the slot is dropped.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaConnector
+metadata:
+  name: outbox-connector
+  namespace: food-ordering
+  labels:
+    strimzi.io/cluster: connect
+spec:
+  class: io.debezium.connector.postgresql.PostgresConnector
+  tasksMax: 1 # a slot has one reader
+  autoRestart:
+    enabled: true # a failed task (database restarted, for example) starts again, with a growing delay
+  config:
+    database.hostname: food-ordering-db-rw
+    database.port: 5432
+    database.user: ${env:DEBEZIUM_DB_USER}
+    database.password: ${env:DEBEZIUM_DB_PASSWORD}
+    database.dbname: food_ordering
+    topic.prefix: outbox # names the connector's own topics; the events go where the router sends them
+
+    plugin.name: pgoutput
+    slot.name: outbox_slot # created by Debezium
+    publication.name: outbox_publication # created by ../postgresql/publication.yaml
+    publication.autocreate.mode: disabled
+    table.include.list: customer.outbox_event # order, payment and restaurant: PLAN-0004, task 5
+    snapshot.mode: no_data # the tables are empty: only the WAL matters
+    # The services' other tables write WAL too: the heartbeat confirms it even when no event is sent.
+    heartbeat.interval.ms: 10000
+    extended.headers.enabled: false # no __debezium.context.* headers on the events
+
+    transforms: outbox
+    transforms.outbox.type: io.debezium.transforms.outbox.EventRouter
+    transforms.outbox.route.by.field: aggregatetype
+    transforms.outbox.route.topic.replacement: ${routedByValue} # aggregatetype is the topic name
+    transforms.outbox.table.field.event.key: aggregateid
+    transforms.outbox.table.fields.additional.placement: type:header:eventType,traceparent:header:traceparent
+
+    key.converter: org.apache.kafka.connect.storage.StringConverter
+    # The payload is already the Avro message: sent unchanged. The heartbeats are not bytes and go through the delegate.
+    value.converter: io.debezium.converters.BinaryDataConverter
+    value.converter.delegate.converter.type: org.apache.kafka.connect.json.JsonConverter
+    value.converter.delegate.converter.type.schemas.enable: false

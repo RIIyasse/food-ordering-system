@@ -1,0 +1,47 @@
+# Kafka Connect, run by Strimzi, which runs the Debezium connector of connector-outbox.yaml (ADR-0004).
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaConnect
+metadata:
+  name: connect
+  namespace: food-ordering
+  annotations:
+    strimzi.io/use-connector-resources: "true" # the connectors are KafkaConnector resources, not REST calls
+spec:
+  replicas: 1
+  image: food-ordering/kafka-connect:strimzi-1.3.1-kafka-4.3.2-debezium-3.7.1 # connect/Dockerfile, built by up.sh
+  bootstrapServers: kafka-kafka-bootstrap:9092
+  groupId: connect
+  configStorageTopic: connect-configs
+  offsetStorageTopic: connect-offsets # Debezium's position in the WAL
+  statusStorageTopic: connect-status
+  config:
+    # One broker: one replica.
+    config.storage.replication.factor: 1
+    offset.storage.replication.factor: 1
+    status.storage.replication.factor: 1
+    # Lets a connector read ${env:NAME}, so the password stays in its Secret.
+    config.providers: env
+    config.providers.env.class: org.apache.kafka.common.config.provider.EnvVarConfigProvider
+    config.providers.env.param.allowlist.pattern: DEBEZIUM_DB_.*
+  jvmOptions:
+    -Xms: 256m
+    -Xmx: 384m
+  resources:
+    requests:
+      cpu: 100m
+      memory: 768Mi
+    limits:
+      memory: 768Mi
+  template:
+    connectContainer:
+      env:
+        - name: DEBEZIUM_DB_USER
+          valueFrom:
+            secretKeyRef:
+              name: db-debezium
+              key: username
+        - name: DEBEZIUM_DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: db-debezium
+              key: password

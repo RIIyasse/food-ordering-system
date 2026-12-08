@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Starts the whole system on a local kind cluster (ADR-0003, PLAN-0003 phase 1): the cluster, Envoy Gateway,
-# PostgreSQL (CloudNativePG), Kafka (Strimzi) and the schema registry, then the four services built from this checkout.
+# PostgreSQL (CloudNativePG), Kafka and Kafka Connect (Strimzi) and the schema registry, then the four services built
+# from this checkout, and the Debezium connector (ADR-0004).
 # Safe to run again: it creates what is missing, rebuilds and reloads the images, and restarts the services.
 #
 #   deploy/local/up.sh               # everything
@@ -52,15 +53,22 @@ step "Secrets"
 kubectl config use-context "kind-$CLUSTER" >/dev/null # create-secrets.sh uses the current context
 "$LOCAL/create-secrets.sh"
 
-step "Platform: gateway, PostgreSQL, Kafka, schema registry"
+step "Kafka Connect image (Strimzi + Debezium)"
+CONNECT_IMAGE="$(sed -n 's/^  image: \([^ ]*\).*/\1/p' "$LOCAL/kafka/connect.yaml")"
+docker build --build-arg STRIMZI_VERSION="$STRIMZI_VERSION" -t "$CONNECT_IMAGE" "$LOCAL/kafka/connect"
+kind load docker-image --name "$CLUSTER" "$CONNECT_IMAGE"
+
+step "Platform: gateway, PostgreSQL, Kafka, schema registry, Kafka Connect"
 "${KUBECTL[@]}" apply -k "$LOCAL/envoy-gateway"
 "${KUBECTL[@]}" apply -k "$LOCAL/postgresql"
 "${KUBECTL[@]}" apply -k "$LOCAL/kafka"
+# Long timeouts: the first run downloads the images, one after the other.
 "${KUBECTL[@]}" wait --timeout=5m -n "$NAMESPACE" gateway/food-ordering --for=condition=Programmed
-"${KUBECTL[@]}" wait --timeout=5m -n "$NAMESPACE" cluster.postgresql.cnpg.io/food-ordering-db --for=condition=Ready
-"${KUBECTL[@]}" wait --timeout=8m -n "$NAMESPACE" kafka/kafka --for=condition=Ready
+"${KUBECTL[@]}" wait --timeout=15m -n "$NAMESPACE" cluster.postgresql.cnpg.io/food-ordering-db --for=condition=Ready
+"${KUBECTL[@]}" wait --timeout=15m -n "$NAMESPACE" kafka/kafka --for=condition=Ready
 "${KUBECTL[@]}" wait --timeout=5m -n "$NAMESPACE" kafkatopic --all --for=condition=Ready
 "${KUBECTL[@]}" wait --timeout=5m -n "$NAMESPACE" deployment/schema-registry --for=condition=Available
+"${KUBECTL[@]}" wait --timeout=5m -n "$NAMESPACE" kafkaconnect/connect --for=condition=Ready
 
 if [[ "${SKIP_BUILD:-}" != 1 ]]; then
   step "Images (bootBuildImage)"
@@ -90,6 +98,13 @@ fi
 for service in restaurant payment customer order; do
   "${KUBECTL[@]}" rollout status -n "$NAMESPACE" "deployment/$service-service" --timeout=10m
 done
+
+step "Debezium connector"
+# After the services: the publication needs the outbox_event table, which customer-service's Flyway creates.
+"${KUBECTL[@]}" wait --timeout=5m -n "$NAMESPACE" publication.postgresql.cnpg.io/outbox-publication \
+  --for=jsonpath='{.status.applied}'=true
+"${KUBECTL[@]}" apply -f "$LOCAL/kafka/connector-outbox.yaml"
+"${KUBECTL[@]}" wait --timeout=5m -n "$NAMESPACE" kafkaconnector/outbox-connector --for=condition=Ready
 
 step "Ready"
 "${KUBECTL[@]}" get pods -n "$NAMESPACE"

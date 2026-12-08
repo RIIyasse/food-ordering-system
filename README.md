@@ -127,9 +127,9 @@ deploy/local/up.sh                               # about 10 minutes the first ti
 deploy/local/down.sh                             # deletes the cluster and its data
 ```
 `up.sh` creates the cluster (`deploy/local/kind-config.yaml`), installs Envoy Gateway, CloudNativePG and Strimzi,
-creates the secrets (`create-secrets.sh`: random database passwords), starts PostgreSQL, Kafka and the schema registry
-(`deploy/local/*`), builds the images, loads them into the cluster and applies `deploy/overlays/local` (the services of
-`deploy/base`, with the demo rows). Run it again after a code change: it rebuilds the images and restarts the services
+creates the secrets (`create-secrets.sh`: random database passwords), starts PostgreSQL, Kafka, the schema registry and
+Kafka Connect (`deploy/local/*`), builds the images, loads them into the cluster, applies `deploy/overlays/local` (the
+services of `deploy/base`, with the demo rows) and starts the Debezium connector. Run it again after a code change: it rebuilds the images and restarts the services
 (`SKIP_BUILD=1` to reuse the images).
 
 customer-service and order-service answer on `http://localhost` (`/customers`, `/orders`); payment-service and
@@ -151,7 +151,13 @@ kubectl get pods -n food-ordering
 kubectl logs -n food-ordering deploy/order-service -f          # JSON logs (k8s profile)
 kubectl exec -it -n food-ordering food-ordering-db-1 -- psql -d food_ordering   # as the postgres superuser
 kubectl exec -it -n food-ordering kafka-dual-role-0 -- bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
+kubectl get kafkaconnect,kafkaconnector -n food-ordering       # READY must be True for both
+kubectl get kafkaconnector outbox-connector -n food-ordering -o jsonpath='{.status.connectorStatus}'   # with its task
+kubectl logs -n food-ordering connect-connect-0 -f             # Debezium's logs
 ```
+Kafka Connect (pod `connect-connect-0`, 768 MiB of memory) runs the Debezium connector, which sends the rows of the
+`outbox_event` tables to Kafka ([ADR-0004](docs/adr/0004-outbox-cdc-debezium.md)). No service writes to them yet: the
+polling relays still send all the events.
 
 
 This project uses [Gradle](https://gradle.org/).

@@ -30,19 +30,19 @@ moves on its own. Its relay stays until Debezium sends its events, so nothing is
       it (`publication.autocreate.mode: disabled`), because the `debezium` user does not own the tables.
 
 #### 2. Kafka Connect with Debezium
-- [ ] Image: Strimzi's Kafka image plus the Debezium PostgreSQL connector plugin (pinned version), built by
+- [x] Image: Strimzi's Kafka image plus the Debezium PostgreSQL connector plugin (pinned version), built by
       `deploy/local/up.sh` and loaded with `kind load` (Strimzi's `build` needs a registry, kind has none).
-- [ ] `deploy/local/kafka/connect.yaml`: one `KafkaConnect` replica, `use-connector-resources: true`, small heap
+- [x] `deploy/local/kafka/connect.yaml`: one `KafkaConnect` replica, `use-connector-resources: true`, small heap
       (`-Xmx384m`), internal topics with replication factor 1.
-- [ ] `deploy/local/kafka/connector-outbox.yaml`: one `KafkaConnector` (PostgreSQL connector, `plugin.name: pgoutput`,
+- [x] `deploy/local/kafka/connector-outbox.yaml`: one `KafkaConnector` (PostgreSQL connector, `plugin.name: pgoutput`,
       `slot.name: outbox_slot`, `publication.name: outbox_publication`, `table.include.list` of the `outbox_event`
       tables, `heartbeat.interval.ms: 10000`, `snapshot.mode: no_data`).
-- [ ] Outbox Event Router: `table.field.event.key: aggregateid`, `route.by.field: aggregatetype`,
+- [x] Outbox Event Router: `table.field.event.key: aggregateid`, `route.by.field: aggregatetype`,
       `route.topic.replacement: ${routedByValue}`, `table.fields.additional.placement:
       type:header:eventType,traceparent:header:traceparent`, value converter `io.debezium.converters.BinaryDataConverter`,
       key converter `StringConverter` (the keys stay the saga or customer id as a string).
-- [ ] Check that the delete of the same transaction produces no message (the Event Router drops it) and no tombstone.
-- [ ] README "Run on kind": Connect pod, connector status (`kubectl get kafkaconnector`), memory added.
+- [x] Check that the delete of the same transaction produces no message (the Event Router drops it) and no tombstone.
+- [x] README "Run on kind": Connect pod, connector status (`kubectl get kafkaconnector`), memory added.
 
 ### Phase 1: customer-service (pilot)
 
@@ -124,3 +124,11 @@ Decisions or findings made while implementing go here.
 - Task 1, open: `max_slot_wal_keep_size` is enforced at checkpoints, and `max_wal_size` is still PostgreSQL's 1GB, as
   large as the volume. Lower `max_wal_size` or enlarge the volume before GKE, where the volume size is a real limit
   (kind does not enforce it).
+- Task 2: `up.sh` applies the connector last, after the publication is applied: a slot created before its publication
+  cannot decode the WAL written in between. That is why `connector-outbox.yaml` is not in `kustomization.yaml`.
+- Task 2: the Connect image must use the Kafka version the operator runs by default (4.3.2 for Strimzi 1.3.1).
+- Task 2: the heartbeats are not bytes, so `BinaryDataConverter` needs a delegate converter (JSON) for them.
+  `extended.headers.enabled: false` removes the `__debezium.context.*` headers: an event has `id`, `eventType` and
+  `traceparent` only.
+- Task 2, checked on kind with a scratch topic: key and bytes unchanged, no message for the delete or for a rolled-back
+  transaction; Connect killed during 300 inserts: the 300 events arrived, in order. Connect used about 565 MiB.
