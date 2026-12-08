@@ -16,6 +16,16 @@ spec:
       memory: 256Mi
     limits:
       memory: 512Mi
+  postgresql:
+    # Logical decoding for Debezium, which reads the outbox events from the WAL (ADR-0004, rule 5).
+    parameters:
+      wal_level: logical # CloudNativePG's default, set here because Debezium depends on it
+      # A stopped connector makes its slot keep the WAL. Past this size PostgreSQL gives up the slot (wal_status = lost)
+      # instead of filling the 1Gi volume.
+      max_slot_wal_keep_size: 512MB
+      # One slot and one connection per outbox connector, plus CloudNativePG's own (standbys, backups).
+      max_replication_slots: "10"
+      max_wal_senders: "10"
   bootstrap:
     initdb:
       database: food_ordering
@@ -29,6 +39,8 @@ spec:
         - CREATE ROLE order_service
         - CREATE ROLE payment_service
         - CREATE ROLE restaurant_service
+        # Before any migration runs: each service's Flyway grants debezium the SELECT on its outbox_event table.
+        - CREATE ROLE debezium
         - CREATE SCHEMA customer AUTHORIZATION customer_service
         - CREATE SCHEMA "order" AUTHORIZATION order_service
         - CREATE SCHEMA payment AUTHORIZATION payment_service
@@ -61,3 +73,10 @@ spec:
         login: true
         passwordSecret:
           name: db-restaurant-service
+      # Debezium's user (ADR-0004): opens the replication slot and reads the outbox_event tables, nothing else.
+      - name: debezium
+        ensure: present
+        login: true
+        replication: true
+        passwordSecret:
+          name: db-debezium

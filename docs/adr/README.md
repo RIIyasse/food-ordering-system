@@ -10,7 +10,7 @@ The work needed to implement it lives in a plan with the same number in [`../pla
 | [ADR-0001](0001-sync-customer-data.md) | Replicate customer data from customer-service to order-service through Kafka events | accepted | customer-service, order-service | [PLAN-0001](../plans/0001-sync-customer-data.md) — in-progress |
 | [ADR-0002](0002-order-status-history.md) | Record every status change of an order in an order history table owned by order-service | proposed | order-service | [PLAN-0002](../plans/0002-order-status-history.md) — todo |
 | [ADR-0003](0003-kubernetes-deployment.md) | Run the services on Kubernetes, locally on kind and in production on GKE, from one set of Kustomize manifests | accepted | customer-service, order-service, payment-service, restaurant-service | [PLAN-0003](../plans/0003-kubernetes-deployment.md) — in-progress |
-| [ADR-0004](0004-outbox-cdc-debezium.md) | Publish the outbox events with change data capture (Debezium) instead of polling relays | proposed | customer-service, order-service, payment-service, restaurant-service | [PLAN-0004](../plans/0004-outbox-cdc-debezium.md) — todo |
+| [ADR-0004](0004-outbox-cdc-debezium.md) | Publish the outbox events with change data capture (Debezium) instead of polling relays | proposed | customer-service, order-service, payment-service, restaurant-service | [PLAN-0004](../plans/0004-outbox-cdc-debezium.md) — in-progress |
 
 ## Conventions
 

@@ -2,9 +2,9 @@
 id: PLAN-0004
 title: Publish the outbox events with Debezium, service by service, then remove the polling relays
 implements: ../adr/0004-outbox-cdc-debezium.md
-status: todo
+status: in-progress
 created: 2026-12-06
-updated: 2026-12-06
+updated: 2026-12-08
 ---
 
 # PLAN-0004: Publish the outbox events with Debezium, then remove the polling relays
@@ -19,14 +19,14 @@ moves on its own. Its relay stays until Debezium sends its events, so nothing is
 ### Phase 0: platform (kind)
 
 #### 1. PostgreSQL ready for logical decoding
-- [ ] `deploy/local/postgresql/cluster.yaml`: `postgresql.parameters`: `wal_level: logical` (set explicitly),
+- [x] `deploy/local/postgresql/cluster.yaml`: `postgresql.parameters`: `wal_level: logical` (set explicitly),
       `max_slot_wal_keep_size: 512MB` (below the 1Gi volume), `max_replication_slots` and `max_wal_senders` big
       enough for one slot per database plus CloudNativePG's own.
-- [ ] A `debezium` role in `managed.roles` (`login: true`, `replication: true`), password from a `db-debezium` Secret
+- [x] A `debezium` role in `managed.roles` (`login: true`, `replication: true`), password from a `db-debezium` Secret
       created by `create-secrets.sh`.
-- [ ] Grants: `USAGE` on the four schemas and `SELECT` on `outbox_event` only, given by each service's Flyway
-      migration (the table owner), so a new table never needs a platform change.
-- [ ] A CloudNativePG `Publication` `outbox_publication` that lists the `outbox_event` tables. Debezium does not create
+- [x] Grants: `USAGE` on the schema and `SELECT` on `outbox_event` only, given by the Flyway migration that creates the
+      table (its owner). customer-service: `V4__outbox_event.sql`; the three others: task 5.
+- [x] A CloudNativePG `Publication` `outbox_publication` that lists the `outbox_event` tables (customer's for now). Debezium does not create
       it (`publication.autocreate.mode: disabled`), because the `debezium` user does not own the tables.
 
 #### 2. Kafka Connect with Debezium
@@ -47,7 +47,7 @@ moves on its own. Its relay stays until Debezium sends its events, so nothing is
 ### Phase 1: customer-service (pilot)
 
 #### 3. Write the event to `outbox_event`
-- [ ] `V4__outbox_event.sql`: table `customer.outbox_event` (rule 1 of the ADR), grant `SELECT` to `debezium`.
+- [x] (done with task 1) `V4__outbox_event.sql`: table `customer.outbox_event` (rule 1 of the ADR), grant `SELECT` to `debezium`.
 - [ ] A shared writer in `infrastructure/outbox`: `OutboxEventWriter.write(aggregateType, aggregateId, type, record)`
       serializes the Avro record with `KafkaAvroSerializer` (topic = `aggregateType`, so the subject is unchanged),
       inserts it and deletes it, inside the caller's transaction (`MANDATORY` propagation).
@@ -69,7 +69,7 @@ moves on its own. Its relay stays until Debezium sends its events, so nothing is
 Expand and contract, because the migrations must work with the previous release:
 
 #### 5. Expand
-- [ ] order-service `V4__saga_state_and_outbox_event.sql`: `order.outbox_event`; new tables `payment_saga`
+- [ ] order-service `V4__saga_state_and_outbox_event.sql`: `order.outbox_event` with its grants to `debezium`; new tables `payment_saga`
       and `restaurant_approval_saga` with the saga columns (`id`, `saga_id`, `type`, `saga_status`, `order_status`,
       `version`, `created_at`); copy the open sagas. Same for payment-service (`payment_status`) and
       restaurant-service (`approval_status`).
@@ -114,3 +114,13 @@ Decisions or findings made while implementing go here.
 - After the database split (ADR-0003, later evolution), each service database gets its own connector, slot and
   publication (`<service>_outbox_slot`, `<service>_outbox_publication`). Until then, one `outbox_slot` and one
   `outbox_publication` cover the shared database.
+- Task 1: `customer.outbox_event` was created in phase 0 instead of phase 1, because the grants, the publication and the
+  connector checks of task 2 need a real table. Nothing writes to it yet.
+- Task 1: the migrations grant only if the `debezium` role exists (docker-compose and the tests do not have it).
+  `cluster.yaml` therefore creates the role when the database is created, before any migration can run.
+- Task 1: the publication publishes inserts only (`publish: insert`), so the delete of the same transaction never
+  reaches Debezium. On a new cluster it stays unapplied until customer-service's Flyway has created the table; the
+  operator then applies it by itself (20 s in the check on kind).
+- Task 1, open: `max_slot_wal_keep_size` is enforced at checkpoints, and `max_wal_size` is still PostgreSQL's 1GB, as
+  large as the volume. Lower `max_wal_size` or enlarge the volume before GKE, where the volume size is a real limit
+  (kind does not enforce it).
