@@ -43,6 +43,7 @@ flywayDatabasePostgresql = { module = "org.flywaydb:flyway-database-postgresql" 
 springBootStarterActuator = { module = "org.springframework.boot:spring-boot-starter-actuator" }
 # Spring Framework modules are versioned by the Spring Boot BOM too.
 springTx = { module = "org.springframework:spring-tx" }
+springJdbc = { module = "org.springframework:spring-jdbc" } # JdbcClient
 # Test libraries, versioned by the Spring Boot BOM.
 springBootStarterTest = { module = "org.springframework.boot:spring-boot-starter-test" }
 mockitoCore = { module = "org.mockito:mockito-core" }

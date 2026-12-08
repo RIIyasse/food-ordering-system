@@ -1,17 +1,21 @@
 package com.ilyasse.foodordering.customer.application.outbox
 
+import com.ilyasse.foodordering.customer.application.port.output.messaging.CustomerEventRecorder
 import com.ilyasse.foodordering.customer.application.port.output.persistence.CustomerOutboxRepository
-import com.ilyasse.foodordering.customer.domain.event.CustomerEvent
 import com.ilyasse.foodordering.outbox.OutboxStatus
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
+import kotlin.time.toKotlinInstant
 
-/** The customer outbox: the changes to customers waiting to be sent to the other services. */
+/**
+ * The customer outbox: the changes to customers waiting for the relay to send them to the other services. With
+ * `outbox.publisher: cdc`, the messaging adapter's [CustomerEventRecorder] takes its place in the use cases.
+ */
 @Component
-class CustomerOutbox(private val customerOutboxRepository: CustomerOutboxRepository) {
+class CustomerOutbox(private val customerOutboxRepository: CustomerOutboxRepository) : CustomerEventRecorder {
 
     private val logger = LoggerFactory.getLogger(javaClass)
 
@@ -37,18 +41,15 @@ class CustomerOutbox(private val customerOutboxRepository: CustomerOutboxReposit
     @Transactional
     fun delete(outboxStatus: OutboxStatus) = customerOutboxRepository.deleteByOutboxStatus(outboxStatus)
 
-    /**
-     * Adds a STARTED row carrying [event]. Called in the transaction that changes the customer, so the change and
-     * its event are committed, or rolled back, together.
-     */
+    /** Adds a STARTED row carrying [payload], for the relay. */
     @Transactional
-    fun addEvent(event: CustomerEvent) {
+    override fun record(payload: CustomerEventPayload) {
         save(
             CustomerOutboxMessage(
                 id = UUID.randomUUID(),
-                createdAt = event.occuredAt,
+                createdAt = payload.createdAt.toKotlinInstant(),
                 processedAt = null,
-                payload = event.toCustomerEventPayload(),
+                payload = payload,
                 outboxStatus = OutboxStatus.STARTED,
             )
         )

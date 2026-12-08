@@ -48,13 +48,13 @@ moves on its own. Its relay stays until Debezium sends its events, so nothing is
 
 #### 3. Write the event to `outbox_event`
 - [x] (done with task 1) `V4__outbox_event.sql`: table `customer.outbox_event` (rule 1 of the ADR), grant `SELECT` to `debezium`.
-- [ ] A shared writer in `infrastructure/outbox`: `OutboxEventWriter.write(aggregateType, aggregateId, type, record)`
+- [x] A shared writer in `infrastructure/outbox`: `OutboxEventWriter.write(aggregateType, aggregateId, type, record)`
       serializes the Avro record with `KafkaAvroSerializer` (topic = `aggregateType`, so the subject is unchanged),
       inserts it and deletes it, inside the caller's transaction (`MANDATORY` propagation).
-- [ ] Register the schemas at startup (`auto.register.schemas: false` in the `k8s` profile, one registration per
-      schema in a startup check) so that a write never waits for a first registration.
-- [ ] Feature flag `outbox.publisher: relay | cdc` (default `relay`). With `cdc`, the use case writes to
-      `outbox_event` and the relay and cleaner beans are not created.
+- [x] Register the schemas at startup (one registration per schema, declared as an `OutboxEventSchema` bean) so that a
+      write never waits for a first registration. The writer's serializer has `auto.register.schemas: false`.
+- [x] Feature flag `outbox.publisher: relay | cdc-drain | cdc` (default `relay`). With `cdc`, the use case writes to
+      `outbox_event` and the relay and cleaner beans are not created. `cdc-drain`: see the notes.
 
 #### 4. Switch and check
 - [ ] Integration test with Testcontainers (PostgreSQL with `wal_level=logical`, Kafka, Schema Registry, Debezium
@@ -132,3 +132,12 @@ Decisions or findings made while implementing go here.
   `traceparent` only.
 - Task 2, checked on kind with a scratch topic: key and bytes unchanged, no message for the delete or for a rolled-back
   transaction; Connect killed during 300 inserts: the 300 events arrived, in order. Connect used about 565 MiB.
+- Task 3: `cdc` alone would leave the `STARTED` rows of the old table without a sender. `cdc-drain` is the step between:
+  the new events go to `outbox_event`, and the relay still sends the old rows. On a database that already has events,
+  switch `relay` → `cdc-drain` → `cdc` once no row is `STARTED`. Two events of one customer can then reach the topic out of order
+  for a moment: order-service keeps the newest `version`. An unknown value stops the service at startup.
+- Task 3: `auto.register.schemas` is `false` in every profile, not only `k8s`: the startup registers the declared schemas
+  everywhere, so an undeclared one fails in development too. With `cdc`, the service does not start without the Schema
+  Registry. The relays' producer is unchanged.
+- Task 3: Confluent 8.4's default subject strategy (`AssociatedNameStrategy`) asks the Schema Registry at the first write.
+  The writer uses `TopicNameStrategy`: same subject (`<topic>-value`), no request inside the transaction.

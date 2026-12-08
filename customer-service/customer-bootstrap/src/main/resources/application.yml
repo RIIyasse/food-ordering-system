@@ -20,6 +20,11 @@ logging:
   level:
     com.ilyasse.foodordering: DEBUG
 
+outbox:
+  # Who sends the customer events (ADR-0004): relay (the polling relay), cdc (Debezium), or cdc-drain between the two:
+  # Debezium sends the new events while the relay empties customer_outbox.
+  publisher: relay
+
 customer-service:
   customer-topic-name: customer
   # Every second, the outbox relay publishes the customer events still waiting in the outbox table.

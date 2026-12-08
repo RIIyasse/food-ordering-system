@@ -1,6 +1,7 @@
 package com.ilyasse.foodordering.customer.application.outbox
 
 import com.ilyasse.foodordering.customer.application.port.output.messaging.CustomerEventPublisher
+import com.ilyasse.foodordering.outbox.ConditionalOnOutboxRelay
 import com.ilyasse.foodordering.outbox.OutboxRelayProperties
 import com.ilyasse.foodordering.outbox.OutboxScheduler
 import com.ilyasse.foodordering.outbox.OutboxStatus
@@ -27,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional
  * versions yet (PLAN-0003 task 4): keep customer-service at one replica until it does.
  */
 @Component
+@ConditionalOnOutboxRelay
 class CustomerOutboxRelay(
     private val customerOutbox: CustomerOutbox,
     private val customerEventPublisher: CustomerEventPublisher,

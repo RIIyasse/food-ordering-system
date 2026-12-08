@@ -3,18 +3,19 @@ package com.ilyasse.foodordering.customer.application.usecase.deletecustomer
 import com.ilyasse.foodordering.common.domain.result.Result
 import com.ilyasse.foodordering.common.domain.valueobject.CustomerId
 import com.ilyasse.foodordering.customer.application.error.CustomerError
-import com.ilyasse.foodordering.customer.application.outbox.CustomerOutbox
+import com.ilyasse.foodordering.customer.application.outbox.toCustomerEventPayload
+import com.ilyasse.foodordering.customer.application.port.output.messaging.CustomerEventRecorder
 import com.ilyasse.foodordering.customer.application.port.output.persistence.CustomerRepository
 import com.ilyasse.foodordering.customer.application.usecase.deletecustomer.dto.DeleteCustomerCommand
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
-/** Deletes the customer and adds its DELETED outbox row in one transaction. */
+/** Deletes the customer and adds its DELETED event in one transaction. */
 @Service
 internal class DeleteCustomerService(
     private val customerRepository: CustomerRepository,
-    private val customerOutbox: CustomerOutbox,
+    private val customerEventRecorder: CustomerEventRecorder,
 ) : DeleteCustomerUseCase {
 
     private val logger = LoggerFactory.getLogger(javaClass)
@@ -25,7 +26,7 @@ internal class DeleteCustomerService(
         val customer = customerRepository.findById(customerId) ?: return customerNotFound(customerId)
         val customerDeletedEvent = customer.delete()
         customerRepository.delete(customer)
-        customerOutbox.addEvent(customerDeletedEvent)
+        customerEventRecorder.record(customerDeletedEvent.toCustomerEventPayload())
         logger.info("Customer with id {} is deleted", customerId.value)
         return Result.Ok(Unit)
     }

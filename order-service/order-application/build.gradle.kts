@@ -32,7 +32,3 @@ tasks.test {
     // "Sharing is only supported for boot loader classes"; class data sharing is only a startup optimization.
     jvmArgs("-Xshare:off")
 }
-
-repositories {
-    mavenCentral()
-}
