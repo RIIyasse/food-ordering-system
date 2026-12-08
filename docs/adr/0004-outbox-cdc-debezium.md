@@ -111,7 +111,8 @@ Rules that come with this decision:
 **Positive**
 - The services lose their relays, cleaners, `attempts` columns and `outbox-relay.*` settings. Writing an event is one
   insert.
-- Messages leave a few milliseconds after the commit, in commit order, without polling queries or row locks.
+- Messages leave about 50 ms after the commit (measured, PLAN-0004 task 4), in commit order, without polling
+  queries or row locks.
 - Any number of replicas: Debezium reads the WAL once, whatever instance wrote the row.
 - Delivery does not stop after 10 attempts: Debezium retries until Kafka accepts the event.
 - The `traceparent` travels as a Kafka header, as ADR-0002 planned for tracing.

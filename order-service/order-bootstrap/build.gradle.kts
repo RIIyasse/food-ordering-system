@@ -29,6 +29,10 @@ dependencies {
     testImplementation(projects.common.commonTest)        // RestartKeepsDataIT
     testImplementation("com.ilyasse.foodordering:saga")   // SagaStatus of the outbox rows
     testImplementation("com.ilyasse.foodordering:outbox") // OutboxStatus of the outbox rows
+    testImplementation("com.ilyasse.foodordering:kafka-model") // CustomerAvroModel, the value of the customer events
+    testImplementation(libs.springKafka)                  // the Kafka producer of CustomerEventDeliveryIT
+    testImplementation(libs.kafkaAvroSerializer)          // the Avro value, as customer-service writes it
+    testImplementation(libs.testcontainersKafka)          // the Kafka of CustomerEventDeliveryIT
     mockitoAgent(platform(libs.springBootBom))            // same Mockito version as the test classpath
     mockitoAgent(libs.mockitoCore) { isTransitive = false }
 }
@@ -37,6 +41,8 @@ tasks.test {
     // Load Mockito as an agent at JVM start instead of letting it attach itself at runtime (see order-application).
     jvmArgs("-javaagent:${mockitoAgent.asPath}")
     jvmArgs("-Xshare:off")
+    // Avro only instantiates trusted classes: main() sets this, and the tests do not go through it.
+    systemProperty("org.apache.avro.SERIALIZABLE_PACKAGES", "com.ilyasse.foodordering.kafka.order.avro.model")
 }
 
 // META-INF/build-info.properties: /actuator/info shows the service's name and version. No build time, so the jar

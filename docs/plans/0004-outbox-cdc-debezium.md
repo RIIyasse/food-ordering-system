@@ -57,12 +57,13 @@ moves on its own. Its relay stays until Debezium sends its events, so nothing is
       `outbox_event` and the relay and cleaner beans are not created. `cdc-drain`: see the notes.
 
 #### 4. Switch and check
-- [ ] Integration test with Testcontainers (PostgreSQL with `wal_level=logical`, Kafka, Schema Registry, Debezium
+- [x] Integration test with Testcontainers (PostgreSQL with `wal_level=logical`, Kafka, Schema Registry, Debezium
       Connect): a customer change reaches the `customer` topic with the same key, Avro schema id and payload as with
-      the relay, and order-service's `CustomerSyncIT` consumer accepts it.
-- [ ] Test: Connect restarted during a burst. Every event arrives at least once and in commit order for each key.
-- [ ] Switch the local overlay to `cdc`, run `up.sh`, create and update a customer, check order-service's table.
-- [ ] Measure: delay commit → topic, database queries per second at rest, before and after.
+      the relay, and order-service's consumer accepts it
+      (`CustomerCdcDeliveryIT`, `CustomerEventDeliveryIT`).
+- [x] Test: Connect restarted during a burst. Every event arrives at least once and in commit order for each key.
+- [x] Switch the local overlay to `cdc`, run `up.sh`, create and update a customer, check order-service's table.
+- [x] Measure: delay commit → topic, database queries per second at rest, before and after.
 
 ### Phase 2: order, payment, restaurant (saga state out of the outbox tables)
 
@@ -141,3 +142,24 @@ Decisions or findings made while implementing go here.
   Registry. The relays' producer is unchanged.
 - Task 3: Confluent 8.4's default subject strategy (`AssociatedNameStrategy`) asks the Schema Registry at the first write.
   The writer uses `TopicNameStrategy`: same subject (`<topic>-value`), no request inside the transaction.
+- Task 4: two tests instead of one, because two services cannot share a classpath. `CustomerCdcDeliveryIT` compares the
+  bytes Debezium and the relay send (identical); order-service's `CustomerEventDeliveryIT` gives its Kafka listener such
+  messages. Both services together: checked on kind. `OutboxCdcPlatform` (`common-test`) is ready for phase 2.
+- Task 4, measured on kind (40 customers, one replica, warm JVM; delay from the HTTP response to the broker's append):
+
+  | | relay | Debezium, default poll | Debezium, `poll.interval.ms: 50` |
+  |---|---|---|---|
+  | Delay, median / p95 | 523 / 944 ms | 379 / 660 ms | 50 / 90 ms |
+  | Scans of `customer_outbox` per second at rest | 1 | 0 | 0 |
+  | Transactions per second at rest, whole database | 9.1 | 7.0 | 7.3 |
+
+  Debezium's default `poll.interval.ms` (500) was most of its delay: the connector now sets 50. The transactions left are
+  mostly the three other services' relays.
+- Task 4: `relay` → `cdc-drain` → `cdc` checked on kind with 5 rows waiting: all 10 customers created around the switch
+  reached order-service.
+- Task 4, open: an event written before the slot exists is never sent (`snapshot.mode: no_data`). On a new cluster,
+  `up.sh` starts the connector after the services: create no customer before it prints "Ready". On GKE, deploy with
+  `relay` first, and switch once the connector is `READY`.
+- For task 6: `OrderSagaConcurrencyTest`, "an approval response handled twice", can fail on a loaded machine. The step reads
+  the payment row after the point where the test holds both transactions, so the loser can get an `OrderDomainException`
+  instead of the optimistic lock failure. The order is still approved once.

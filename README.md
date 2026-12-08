@@ -89,9 +89,11 @@ datasource URL: only the address changes between environments. A missing variabl
 
 The integration tests of the bootstrap modules start their own PostgreSQL with Testcontainers: they run with
 `./gradlew build` (or `test`) when Docker is running, and are skipped otherwise. The local database (step 1) and
-Kafka are not needed.
+the docker-compose Kafka are not needed.
 Each bootstrap module also has a restart test (`*RestartIT`, tag `restart`): it starts the service twice on the same
 database and checks that the data written before the restart is still there.
+`CustomerCdcDeliveryIT` also starts Kafka, the Schema Registry and Kafka Connect with Debezium (about 3 GB of images the
+first time), with the connector of `deploy/local/kafka/connector-outbox.yaml`.
 And a health test (`*HealthEndpointsIT`): the running service answers the Kubernetes probes and `/actuator/info`, and
 keeps the other Actuator endpoints off the web.
 ```
@@ -157,8 +159,15 @@ kubectl get kafkaconnector outbox-connector -n food-ordering -o jsonpath='{.stat
 kubectl logs -n food-ordering connect-connect-0 -f             # Debezium's logs
 ```
 Kafka Connect (pod `connect-connect-0`, 768 MiB of memory) runs the Debezium connector, which sends the rows of the
-`outbox_event` tables to Kafka ([ADR-0004](docs/adr/0004-outbox-cdc-debezium.md)). No service writes to them yet: the
-polling relays still send all the events.
+`outbox_event` tables to Kafka ([ADR-0004](docs/adr/0004-outbox-cdc-debezium.md)). customer-service writes its events there
+(`OUTBOX_PUBLISHER=cdc` in `deploy/overlays/local`); the three other services still use their polling relays.
+
+On a cluster where customer-service ran with the relay, switch in two steps, with the connector `READY`. First
+`OUTBOX_PUBLISHER=cdc-drain`: Debezium sends the new events, and the relay the rows still waiting. Then `cdc`, once this
+returns 0:
+```
+kubectl exec -n food-ordering food-ordering-db-1 -- psql -d food_ordering -tc "SELECT count(*) FROM customer.customer_outbox WHERE outbox_status = 'STARTED'"
+```
 
 
 This project uses [Gradle](https://gradle.org/).
@@ -192,7 +201,7 @@ The `infrastructure` build holds the modules shared by the services: `kafka` (co
 `outbox` and `saga`.
 The services work together through the order saga: see [docs/saga.md](docs/saga.md) for the events they
 exchange and what happens when a payment fails or a restaurant rejects an order.
-The outbox relays are planned to be replaced by change data capture with Debezium: see
+The outbox relays are being replaced by change data capture with Debezium, customer-service first: see
 [docs/outbox-cdc.md](docs/outbox-cdc.md) for how it works and its pros and cons ([ADR-0004](docs/adr/0004-outbox-cdc-debezium.md)).
 The shared build logic was extracted to convention plugins located in the `build-logic` included build (shared with `infrastructure`).
 

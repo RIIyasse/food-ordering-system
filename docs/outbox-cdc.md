@@ -3,7 +3,8 @@
 How the services publish their events with Debezium, and what it changes compared with the polling relays.
 Decision: [ADR-0004](adr/0004-outbox-cdc-debezium.md). Work: [PLAN-0004](plans/0004-outbox-cdc-debezium.md).
 
-> Status: **proposed**. The services still use the polling relays until PLAN-0004 is done.
+> Status: **in progress**. customer-service can use Debezium (`outbox.publisher: cdc`, on in the local cluster). The
+> relays stay the default, and the only method of the three other services, until PLAN-0004 is done.
 
 ## Why an outbox
 
@@ -140,7 +141,7 @@ and moves to scenario 2 when the databases are split.
 
 | Subject | Polling relay | Debezium |
 |---|---|---|
-| Delay | Up to 1 s | A few ms |
+| Delay | Up to 1 s (median 0.5 s) | About 50 ms (`poll.interval.ms: 50`) |
 | Database load at rest | One query per relay per replica each second | None (the WAL is streamed) |
 | Locks | Row locks and a connection held while waiting for Kafka | None |
 | Several replicas | Needs `SKIP LOCKED` | Nothing to do |

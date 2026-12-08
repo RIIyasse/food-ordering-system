@@ -29,6 +29,9 @@ spec:
     snapshot.mode: no_data # the tables are empty: only the WAL matters
     # The services' other tables write WAL too: the heartbeat confirms it even when no event is sent.
     heartbeat.interval.ms: 10000
+    # How often Debezium hands the events it has received to Kafka Connect: most of the delay with the default, 500 ms.
+    # It waits on its own memory, not on the database.
+    poll.interval.ms: 50
     extended.headers.enabled: false # no __debezium.context.* headers on the events
 
     transforms: outbox

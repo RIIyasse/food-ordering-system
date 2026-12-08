@@ -26,9 +26,10 @@ dependencies {
     testImplementation(libs.mockitoKotlin)                // doThrow().whenever(...)
     testImplementation(libs.testcontainersPostgresql)     // the PostgreSQL the integration tests run against
     testImplementation(libs.testcontainersJunitJupiter)   // starts and stops the container with the test class
-    testImplementation(projects.common.commonTest)        // RestartKeepsDataIT
+    testImplementation(projects.common.commonTest)        // RestartKeepsDataIT, OutboxCdcPlatform
     testImplementation("com.ilyasse.foodordering:outbox") // OutboxStatus of the outbox rows, OutboxEventWriter
     testImplementation("com.ilyasse.foodordering:kafka-model") // CustomerAvroModel, the value of the customer events
+    testImplementation(libs.springKafka)                  // the Kafka consumer of CustomerCdcDeliveryIT
     testImplementation(libs.kafkaAvroSerializer)          // reads the events back (KafkaAvroDeserializer)
     testImplementation(libs.springBootStarterValidation)  // ConstraintViolationException of an invalid command
     mockitoAgent(platform(libs.springBootBom))            // same Mockito version as the test classpath
@@ -42,6 +43,10 @@ tasks.test {
     jvmArgs("-Xshare:off")
     // Avro only instantiates trusted classes: main() sets this, and the tests do not go through it.
     systemProperty("org.apache.avro.SERIALIZABLE_PACKAGES", "com.ilyasse.foodordering.kafka.order.avro.model")
+    // The connector the cluster runs, also used by the tests (OutboxCdcPlatform): they run again when it changes.
+    val connectorFile = rootProject.file("deploy/local/kafka/connector-outbox.yaml")
+    inputs.file(connectorFile).withPathSensitivity(PathSensitivity.NONE)
+    systemProperty("outbox.connector-file", connectorFile.path)
 }
 
 // META-INF/build-info.properties: /actuator/info shows the service's name and version. No build time, so the jar
