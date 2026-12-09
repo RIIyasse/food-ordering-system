@@ -20,6 +20,11 @@ logging:
   level:
     com.ilyasse.foodordering: DEBUG
 
+outbox:
+  # Who sends the payment responses (ADR-0004): relay (the polling relay), cdc (Debezium), or cdc-drain between the
+  # two: Debezium sends the new responses while the relay empties order_outbox.
+  publisher: relay
+
 payment-service:
   payment-request-topic-name: payment-request
   payment-response-topic-name: payment-response

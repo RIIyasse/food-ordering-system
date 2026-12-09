@@ -2,11 +2,9 @@ package com.ilyasse.foodordering.payment.application.usecase.paymentrequest
 
 import com.ilyasse.foodordering.common.domain.valueobject.CustomerId
 import com.ilyasse.foodordering.common.domain.valueobject.PaymentStatus
-import com.ilyasse.foodordering.outbox.OutboxStatus
 import com.ilyasse.foodordering.payment.application.exception.PaymentApplicationServiceException
-import com.ilyasse.foodordering.payment.application.outbox.order.OrderOutbox
+import com.ilyasse.foodordering.payment.application.outbox.order.PaymentResponseOutbox
 import com.ilyasse.foodordering.payment.application.outbox.order.toPaymentResponse
-import com.ilyasse.foodordering.payment.application.port.output.messaging.order.PaymentResponsePublisher
 import com.ilyasse.foodordering.payment.application.port.output.persistence.CreditEntryRepository
 import com.ilyasse.foodordering.payment.application.port.output.persistence.CreditHistoryRepository
 import com.ilyasse.foodordering.payment.application.port.output.persistence.PaymentRepository
@@ -22,11 +20,11 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /**
- * Runs a payment request in one transaction: the payment, the customer's credit and the order outbox row that
- * carries the response are saved together. The outbox relay sends the response once it is committed.
+ * Runs a payment request in one transaction: the payment, the customer's credit and the response are saved together.
+ * The response is sent once it is committed: by the outbox relay, or by Debezium (see [PaymentResponseOutbox]).
  *
- * A request can arrive twice (Kafka delivers at least once). If its response was already sent, it is sent
- * again instead of paying twice; the unique index on the outbox table stops two concurrent copies.
+ * A request can arrive twice (Kafka delivers at least once). If it was already answered, the response is sent
+ * again instead of paying twice; a unique index (order_outbox's, or order_saga's) stops two concurrent copies.
  */
 @Service
 internal class HandlePaymentRequestService(
@@ -34,8 +32,7 @@ internal class HandlePaymentRequestService(
     private val paymentRepository: PaymentRepository,
     private val creditEntryRepository: CreditEntryRepository,
     private val creditHistoryRepository: CreditHistoryRepository,
-    private val orderOutbox: OrderOutbox,
-    private val paymentResponsePublisher: PaymentResponsePublisher,
+    private val paymentResponseOutbox: PaymentResponseOutbox,
 ) : HandlePaymentRequestUseCase {
     private val logger = LoggerFactory.getLogger(javaClass)
 
@@ -70,12 +67,7 @@ internal class HandlePaymentRequestService(
         val failureMessages = mutableListOf<String>()
         val paymentEvent = domainCall(payment, creditEntry, creditHistories, failureMessages)
         savePaymentAndCredit(payment, creditEntry, creditHistories, failureMessages)
-        orderOutbox.addResponse(
-            response = paymentEvent.toPaymentResponse(),
-            paymentStatus = checkNotNull(payment.paymentStatus) { "Payment ${payment.id.value} has no status" },
-            outboxStatus = OutboxStatus.STARTED,
-            sagaId = paymentRequest.sagaId,
-        )
+        paymentResponseOutbox.add(paymentRequest.sagaId, paymentEvent.toPaymentResponse())
     }
 
     private fun findCreditEntry(customerId: CustomerId): CreditEntry =
@@ -104,13 +96,11 @@ internal class HandlePaymentRequestService(
         }
     }
 
-    /** The response to this request was already sent: send it again (order-service may have missed it). */
+    /** This request was already answered: send the response again (order-service may have missed it). */
     private fun resendIfAlreadyAnswered(paymentRequest: PaymentRequest, paymentStatus: PaymentStatus): Boolean {
-        val sentResponse = orderOutbox.findSentBySagaIdAndPaymentStatus(paymentRequest.sagaId, paymentStatus)
-            ?: return false
+        val response = paymentResponseOutbox.findResponse(paymentRequest.sagaId, paymentStatus) ?: return false
         logger.info("Payment request with saga id: {} is already answered, sending the response again", paymentRequest.sagaId)
-        // The row was sent once and stays COMPLETED: a failure of this second send is only logged.
-        paymentResponsePublisher.publish(sentResponse)
+        paymentResponseOutbox.resend(paymentRequest.sagaId, response)
         return true
     }
 }

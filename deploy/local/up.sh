@@ -100,7 +100,7 @@ for service in restaurant payment customer order; do
 done
 
 step "Debezium connector"
-# After the services: the publication needs the outbox_event table, which customer-service's Flyway creates.
+# After the services: the publication needs the outbox_event tables, which the services' Flyway creates.
 "${KUBECTL[@]}" wait --timeout=5m -n "$NAMESPACE" publication.postgresql.cnpg.io/outbox-publication \
   --for=jsonpath='{.status.applied}'=true
 "${KUBECTL[@]}" apply -f "$LOCAL/kafka/connector-outbox.yaml"

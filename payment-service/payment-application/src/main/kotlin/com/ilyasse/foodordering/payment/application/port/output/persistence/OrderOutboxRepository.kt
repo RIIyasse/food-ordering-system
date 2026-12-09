@@ -14,6 +14,8 @@ interface OrderOutboxRepository {
         paymentStatus: PaymentStatus,
         outboxStatus: OutboxStatus,
     ): OrderOutboxMessage?
+    /** The oldest row of [type] with [paymentStatus] for the saga [sagaId], whatever its outbox status. */
+    fun findFirstByTypeAndSagaIdAndPaymentStatus(type: String, sagaId: UUID, paymentStatus: PaymentStatus): OrderOutboxMessage?
     fun deleteByTypeAndOutboxStatus(type: String, outboxStatus: OutboxStatus)
 
     /**

@@ -1,5 +1,6 @@
 package com.ilyasse.foodordering.payment.application.outbox.order
 
+import com.ilyasse.foodordering.outbox.ConditionalOnOutboxRelay
 import com.ilyasse.foodordering.outbox.OutboxRelayProperties
 import com.ilyasse.foodordering.outbox.OutboxScheduler
 import com.ilyasse.foodordering.outbox.OutboxStatus
@@ -22,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional
  * `outbox-relay.max-attempts` sends have failed: it is then FAILED, for someone to look at.
  */
 @Component
+@ConditionalOnOutboxRelay
 class OrderOutboxRelay(
     private val orderOutbox: OrderOutbox,
     private val paymentResponsePublisher: PaymentResponsePublisher,

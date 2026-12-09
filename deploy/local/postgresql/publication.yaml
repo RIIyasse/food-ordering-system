@@ -1,6 +1,6 @@
 # The tables Debezium reads (ADR-0004, rule 4): only the outbox_event tables, so it never sees the services' data.
 # Created here and not by Debezium (publication.autocreate.mode: disabled), whose user does not own the tables.
-# On a new cluster the table does not exist until customer-service's Flyway has run: until then the operator reports
+# On a new cluster the tables do not exist until the services' Flyway has run: until then the operator reports
 # `applied: false` and tries again.
 apiVersion: postgresql.cnpg.io/v1
 kind: Publication
@@ -13,10 +13,13 @@ spec:
   dbname: food_ordering
   name: outbox_publication
   target:
-    # One entry per service that has its outbox_event table. order, payment and restaurant: PLAN-0004, task 5.
+    # One entry per service that has its outbox_event table. order and restaurant: PLAN-0004, task 5.
     objects:
       - table:
           schema: customer
+          name: outbox_event
+      - table:
+          schema: payment
           name: outbox_event
   parameters:
     publish: insert # an event is inserted and deleted in one transaction: only the insert is a message

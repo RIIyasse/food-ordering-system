@@ -82,7 +82,7 @@ environment variables in Kubernetes (Spring's relaxed binding), where the Deploy
 | `OUTBOX_RELAY_BATCH_SIZE` | all, optional | `50` (the default): rows one relay run claims |
 | `OUTBOX_RELAY_SEND_TIMEOUT` | all, optional | `5s` (the default): how long a run waits for Kafka |
 | `OUTBOX_RELAY_MAX_ATTEMPTS` | all, optional | `10` (the default): sends before a row is `FAILED` |
-| `OUTBOX_PUBLISHER` | customer-service, optional | `relay` (the default): the polling relay sends the events; `cdc`: Debezium does; `cdc-drain`: Debezium sends the new events and the relay the rows still waiting |
+| `OUTBOX_PUBLISHER` | customer-service, payment-service, optional | `relay` (the default): the polling relay sends the events; `cdc`: Debezium does; `cdc-drain`: Debezium sends the new events and the relay the rows still waiting |
 
 The schema and the connection settings (`currentSchema`, `stringtype=unspecified`, ...) stay in each service's
 datasource URL: only the address changes between environments. A missing variable stops the service at startup.

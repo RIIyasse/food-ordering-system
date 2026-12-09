@@ -19,6 +19,12 @@ interface OrderOutboxJpaRepository : JpaRepository<OrderOutboxEntity, UUID> {
         outboxStatus: OutboxStatus,
     ): OrderOutboxEntity?
 
+    fun findFirstByTypeAndSagaIdAndPaymentStatusOrderByCreatedAt(
+        type: String,
+        sagaId: UUID,
+        paymentStatus: PaymentStatus,
+    ): OrderOutboxEntity?
+
     fun deleteByTypeAndOutboxStatus(type: String, outboxStatus: OutboxStatus)
 
     /**

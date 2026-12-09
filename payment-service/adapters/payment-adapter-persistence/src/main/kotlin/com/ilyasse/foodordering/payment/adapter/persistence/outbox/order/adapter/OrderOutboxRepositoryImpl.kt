@@ -30,6 +30,14 @@ class OrderOutboxRepositoryImpl(
         jpaRepository.findByTypeAndSagaIdAndPaymentStatusAndOutboxStatus(type, sagaId, paymentStatus, outboxStatus)
             ?.let(mapper::toMessage)
 
+    override fun findFirstByTypeAndSagaIdAndPaymentStatus(
+        type: String,
+        sagaId: UUID,
+        paymentStatus: PaymentStatus,
+    ): OrderOutboxMessage? =
+        jpaRepository.findFirstByTypeAndSagaIdAndPaymentStatusOrderByCreatedAt(type, sagaId, paymentStatus)
+            ?.let(mapper::toMessage)
+
     override fun deleteByTypeAndOutboxStatus(type: String, outboxStatus: OutboxStatus) =
         jpaRepository.deleteByTypeAndOutboxStatus(type, outboxStatus)
 
