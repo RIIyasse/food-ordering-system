@@ -17,6 +17,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
@@ -25,6 +26,10 @@ import org.springframework.transaction.support.TransactionTemplate
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
 import java.util.UUID
 
 /**
@@ -32,6 +37,7 @@ import java.util.UUID
  * `outbox_event`, and leaves nothing there. No Debezium here: a trigger copies the inserts to a table the tests read.
  */
 @SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, // one test goes through the REST API
     properties = [
         "kafka-config.bootstrap-servers=localhost:9092", // never used
         "kafka-config.schema-registry-url=mock://customer-cdc-outbox", // Confluent's in-memory registry
@@ -59,6 +65,9 @@ class CustomerCdcOutboxIT {
 
     @Autowired
     private lateinit var jdbcClient: JdbcClient
+
+    @LocalServerPort
+    private var port: Int = 0
 
     private data class Event(val topic: String, val key: String, val type: String, val value: CustomerAvroModel)
 
@@ -97,6 +106,23 @@ class CustomerCdcOutboxIT {
         assertThat(events.map { it.value.version }).containsExactly(0L, 1L, 2L)
         assertThat(events.last().value.username).isEqualTo("renamed")
         assertThat(count("outbox_event")).isZero()
+    }
+
+    @Test
+    fun `a customer created through the REST API writes its event`() {
+        // JSON into a Kotlin class: needs Jackson's Kotlin module on the service's classpath.
+        val request = HttpRequest.newBuilder(URI.create("http://localhost:$port/customers"))
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString("""{"username":"rest_user","firstName":"Rest","lastName":"User"}"""))
+            .build()
+
+        val response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString())
+
+        assertThat(response.statusCode()).isEqualTo(201)
+        val events = insertedEvents()
+        assertThat(events.map { it.type }).containsExactly("CREATED")
+        assertThat(events.single().value.username).isEqualTo("rest_user")
+        assertThat(response.body()).contains(events.single().key)
     }
 
     @Test
