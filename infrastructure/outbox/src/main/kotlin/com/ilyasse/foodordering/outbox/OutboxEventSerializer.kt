@@ -20,15 +20,14 @@ import org.springframework.stereotype.Component
 data class OutboxEventSchema(val topic: String, val schema: Schema)
 
 /**
- * Turns the events into their final Kafka value: the Confluent Avro format, schema id included, as the Kafka producer
- * of the relays does.
+ * Turns the events into their final Kafka value: the Confluent Avro format, schema id included, as a Kafka producer
+ * with KafkaAvroSerializer would.
  *
  * The events are serialized inside a database transaction, so the Schema Registry must not be needed there. Each
  * declared schema is registered once, at startup, and its id stays in the client's cache. The service does not start
  * when that fails. Writing an event never registers a schema: an undeclared one is refused.
  */
 @Component
-@ConditionalOnOutboxCdc
 class OutboxEventSerializer(
     private val kafkaConfigData: KafkaConfigData,
     private val schemas: List<OutboxEventSchema>,
@@ -39,7 +38,7 @@ class OutboxEventSerializer(
     private val config = mapOf(
         kafkaConfigData.schemaRegistryUrlKey to kafkaConfigData.schemaRegistryUrl,
         AUTO_REGISTER_SCHEMAS to false,
-        // "<topic>-value", as the relays' producer ends up with. The default strategy asks the Schema Registry first.
+        // "<topic>-value", the subject the consumers look up. The default strategy asks the Schema Registry first.
         VALUE_SUBJECT_NAME_STRATEGY to TopicNameStrategy::class.java.name,
     )
 

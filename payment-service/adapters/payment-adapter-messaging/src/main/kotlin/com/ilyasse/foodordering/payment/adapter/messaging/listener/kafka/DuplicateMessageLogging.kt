@@ -12,9 +12,9 @@ private const val UNIQUE_VIOLATION_SQL_STATE = "23505"
 /**
  * Handles a [DataAccessException] thrown while a payment request is processed.
  *
- * A message delivered twice and processed concurrently makes the losing transaction fail on a unique index (order_outbox's
- * (type, saga_id, payment_status, outbox_status), or order_saga's (type, saga_id, payment_status)) or on a `@Version`. The other transaction already handled the message, so it is logged
- * and skipped.
+ * A message delivered twice and processed concurrently makes the losing transaction fail on order_saga's unique index
+ * (type, saga_id, payment_status) or on a `@Version`. The other transaction already handled the message, so it is
+ * logged and skipped.
  *
  * Only these two failures are skipped. Spring translates every constraint violation (NOT NULL, foreign key, ...)
  * into the same DataIntegrityViolationException, so the unique violation is recognised by the SQL state of the

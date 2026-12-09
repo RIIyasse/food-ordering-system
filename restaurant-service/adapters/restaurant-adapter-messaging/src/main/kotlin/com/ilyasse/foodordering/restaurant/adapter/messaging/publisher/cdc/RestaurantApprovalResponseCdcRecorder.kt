@@ -1,6 +1,5 @@
 package com.ilyasse.foodordering.restaurant.adapter.messaging.publisher.cdc
 
-import com.ilyasse.foodordering.outbox.ConditionalOnOutboxCdc
 import com.ilyasse.foodordering.outbox.OutboxEventWriter
 import com.ilyasse.foodordering.restaurant.adapter.messaging.config.RestaurantMessagingConfigData
 import com.ilyasse.foodordering.restaurant.adapter.messaging.mapper.toAvro
@@ -11,10 +10,9 @@ import java.util.UUID
 
 /**
  * Records the approval responses in `outbox_event`, for Debezium (ADR-0004): the same topic, key (the saga id) and Avro
- * value as the relay's. The event type is the approval status.
+ * value order-service reads. The event type is the approval status.
  */
 @Component
-@ConditionalOnOutboxCdc
 class RestaurantApprovalResponseCdcRecorder(
     private val restaurantMessagingConfigData: RestaurantMessagingConfigData,
     private val outboxEventWriter: OutboxEventWriter,

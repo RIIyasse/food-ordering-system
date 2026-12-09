@@ -6,5 +6,4 @@ import com.ilyasse.foodordering.common.test.HealthEndpointsIT
 class CustomerHealthEndpointsIT : HealthEndpointsIT(
     application = CustomerServiceApplication::class.java,
     schema = "customer",
-    extraArguments = listOf("--customer-service.outbox-scheduler-initial-delay=3600000"),
 )

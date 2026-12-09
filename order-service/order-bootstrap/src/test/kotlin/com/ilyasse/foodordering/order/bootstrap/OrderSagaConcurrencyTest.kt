@@ -7,28 +7,19 @@ import com.ilyasse.foodordering.common.domain.valueobject.OrderStatus
 import com.ilyasse.foodordering.common.domain.valueobject.PaymentStatus
 import com.ilyasse.foodordering.common.domain.valueobject.RestaurantId
 import com.ilyasse.foodordering.common.test.NoKafka
-import com.ilyasse.foodordering.common.test.TwoRelays
-import com.ilyasse.foodordering.order.application.outbox.payment.PaymentOutbox
-import com.ilyasse.foodordering.order.application.outbox.payment.PaymentOutboxMessage
-import com.ilyasse.foodordering.order.application.outbox.payment.PaymentOutboxRelay
 import com.ilyasse.foodordering.order.application.outbox.payment.PaymentRequestPayload
-import com.ilyasse.foodordering.order.application.outbox.restaurantapproval.RestaurantApprovalOutbox
-import com.ilyasse.foodordering.order.application.outbox.restaurantapproval.RestaurantApprovalOutboxMessage
-import com.ilyasse.foodordering.order.application.outbox.restaurantapproval.RestaurantApprovalOutboxRelay
 import com.ilyasse.foodordering.order.application.outbox.restaurantapproval.RestaurantApprovalRequestPayload
-import com.ilyasse.foodordering.order.application.port.output.messaging.payment.PaymentRequestPublisher
-import com.ilyasse.foodordering.order.application.port.output.messaging.restaurantapproval.RestaurantApprovalRequestPublisher
 import com.ilyasse.foodordering.order.application.port.output.persistence.OrderRepository
 import com.ilyasse.foodordering.order.application.saga.payment.HandlePaymentResponseUseCase
+import com.ilyasse.foodordering.order.application.saga.payment.PaymentSagaStore
 import com.ilyasse.foodordering.order.application.saga.payment.dto.PaymentResponse
 import com.ilyasse.foodordering.order.application.saga.restaurantapproval.HandleRestaurantApprovalResponseUseCase
+import com.ilyasse.foodordering.order.application.saga.restaurantapproval.RestaurantApprovalSagaStore
 import com.ilyasse.foodordering.order.application.saga.restaurantapproval.dto.RestaurantApprovalResponse
 import com.ilyasse.foodordering.order.domain.entity.Order
 import com.ilyasse.foodordering.order.domain.entity.OrderItem
 import com.ilyasse.foodordering.order.domain.valueobject.Product
 import com.ilyasse.foodordering.order.domain.valueobject.ProductId
-import com.ilyasse.foodordering.outbox.OutboxRelayProperties
-import com.ilyasse.foodordering.outbox.OutboxStatus
 import com.ilyasse.foodordering.saga.SagaStatus
 import java.sql.SQLException
 import java.time.ZoneOffset
@@ -54,31 +45,30 @@ import org.springframework.dao.OptimisticLockingFailureException
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
-import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
 
 /**
- * The two guards of the outbox rows against concurrent writers, on a real PostgreSQL:
+ * The two guards of the saga rows (payment_saga, restaurant_approval_saga) against concurrent writers, on a real
+ * PostgreSQL:
  * - the `@Version` column, which rejects an update made from a stale copy of a row (OptimisticLockingFailureException);
- * - the unique index on (type, saga_id, saga_status), which rejects a second row for the same saga step
- *   (DataIntegrityViolationException).
+ * - the unique index on (type, saga_id), which rejects a second row for the same saga (DataIntegrityViolationException).
  *
  * The saga steps skip a response delivered twice in a row (see OrderSagaTest). These tests cover the case the
  * in-memory fakes cannot: two copies of a response handled at the same time, both past that check before either
  * one commits. The Kafka listeners skip both failures (see logDuplicateOrRethrow), recognising the unique
  * violation by its SQL state, 23505.
  *
- * Kafka is not involved: the listeners do not start and the outbox relays do not run, the tests call the use cases.
+ * Kafka is not involved: the listeners do not start, the tests call the use cases, and the requests go to
+ * outbox_event, which no Debezium reads here.
  */
 @SpringBootTest(
     properties = [
         NoKafka.BOOTSTRAP_SERVERS,
         NoKafka.SCHEMA_REGISTRY_URL,
         "kafka-consumer-config.auto-startup=false",
-        "order-service.outbox-scheduler-initial-delay=3600000",
         "spring.ai.openai.api-key=not-used",
         "spring.jpa.show-sql=false",
         // The order migrations, plus an empty stand-in for the restaurant view that Hibernate validates.
@@ -95,26 +85,10 @@ class OrderSagaConcurrencyTest {
     private lateinit var approvalResponseUseCase: HandleRestaurantApprovalResponseUseCase
 
     @Autowired
-    private lateinit var paymentOutbox: PaymentOutbox
+    private lateinit var paymentSagaStore: PaymentSagaStore
 
     @Autowired
-    private lateinit var restaurantApprovalOutbox: RestaurantApprovalOutbox
-
-    @Autowired
-    private lateinit var paymentOutboxRelay: PaymentOutboxRelay
-
-    @Autowired
-    private lateinit var restaurantApprovalOutboxRelay: RestaurantApprovalOutboxRelay
-
-    @Autowired
-    private lateinit var outboxRelayProperties: OutboxRelayProperties
-
-    // Stand in for the Kafka publishers, for the tests of two relays at once.
-    @MockitoBean
-    private lateinit var paymentRequestPublisher: PaymentRequestPublisher
-
-    @MockitoBean
-    private lateinit var restaurantApprovalRequestPublisher: RestaurantApprovalRequestPublisher
+    private lateinit var restaurantApprovalSagaStore: RestaurantApprovalSagaStore
 
     @Autowired
     private lateinit var jdbcClient: JdbcClient
@@ -136,28 +110,18 @@ class OrderSagaConcurrencyTest {
 
     @BeforeEach
     fun createOrder() {
-        // What CreateOrderTransaction saves: the PENDING order and its payment request.
+        // What CreateOrderTransaction saves: the PENDING order, its saga and its payment request.
         orderRepository.save(order)
-        paymentOutbox.addRequest(
-            PaymentRequestPayload(
-                orderId = order.id.value.toString(),
-                customerId = order.customerId.value.toString(),
-                price = order.price.amount,
-                createdAt = ZonedDateTime.now(ZoneOffset.UTC),
-                paymentOrderStatus = "PENDING",
-            ),
-            OrderStatus.PENDING, SagaStatus.STARTED, OutboxStatus.STARTED, sagaId,
-        )
+        paymentSagaStore.start(sagaId, OrderStatus.PENDING, paymentRequest())
     }
 
     @Test
-    fun `the version rejects an outbox row saved from a stale copy`() {
-        // A copy of the row read before the saga updated it (the relay claims its rows with a lock, but nothing stops
-        // other code from saving an old copy).
-        val staleRow = paymentOutbox.findBySagaIdAndSagaStatus(sagaId, SagaStatus.STARTED)!!
+    fun `the version rejects a saga row saved from a stale copy`() {
+        // A copy of the row read before the saga moved it.
+        val staleRow = paymentSagaStore.find(sagaId, SagaStatus.STARTED)!!
         paymentResponseUseCase.paymentCompleted(paymentResponse())
 
-        assertThatThrownBy { paymentOutboxRelay.updateOutboxStatus(staleRow, OutboxStatus.COMPLETED) }
+        assertThatThrownBy { paymentSagaStore.move(staleRow, order, SagaStatus.FAILED) }
             .isInstanceOf(OptimisticLockingFailureException::class.java)
 
         // The saga's update is kept: the stale copy did not put the row back in STARTED.
@@ -167,9 +131,7 @@ class OrderSagaConcurrencyTest {
     @Test
     fun `the unique index rejects a second approval row for the same saga`() {
         // The approval row a concurrent copy of the response has just committed.
-        restaurantApprovalOutbox.addRequest(
-            approvalRequest(), OrderStatus.PAID, SagaStatus.PROCESSING, OutboxStatus.STARTED, sagaId,
-        )
+        restaurantApprovalSagaStore.start(sagaId, OrderStatus.PAID, SagaStatus.PROCESSING, approvalRequest())
 
         val failure = catchThrowable { paymentResponseUseCase.paymentCompleted(paymentResponse()) }
 
@@ -213,7 +175,7 @@ class OrderSagaConcurrencyTest {
     }
 
     /**
-     * The saga steps load the order right after finding the outbox row they expect. Making both transactions wait
+     * The saga steps load the order right after finding the saga row they expect. Making both transactions wait
      * for each other there means both have seen the row in its old status before either one writes.
      */
     private fun holdBothTransactionsAfterTheirCheck() {
@@ -245,9 +207,9 @@ class OrderSagaConcurrencyTest {
             .query { row, _ -> OrderStatus.valueOf(row.getString("order_status")) }
             .single()
 
-    private fun paymentSagaStatuses(): List<SagaStatus> = sagaStatuses("payment_outbox")
+    private fun paymentSagaStatuses(): List<SagaStatus> = sagaStatuses("payment_saga")
 
-    private fun approvalSagaStatuses(): List<SagaStatus> = sagaStatuses("restaurant_approval_outbox")
+    private fun approvalSagaStatuses(): List<SagaStatus> = sagaStatuses("restaurant_approval_saga")
 
     private fun sagaStatuses(table: String): List<SagaStatus> =
         jdbcClient.sql("""SELECT saga_status FROM "order".$table WHERE saga_id = ?""")
@@ -286,52 +248,6 @@ class OrderSagaConcurrencyTest {
         products = emptyList(),
     )
 
-    /**
-     * Two instances run the payment relay at the same time on twice a batch of waiting requests: each relay takes a
-     * batch of its own, and every request is sent once and marked COMPLETED (see TwoRelays).
-     */
-    @Test
-    fun `two instances' payment relays send each request once`() {
-        // The rows the other tests left waiting would take part of the batches.
-        jdbcClient.sql("DELETE FROM \"order\".payment_outbox WHERE outbox_status = 'STARTED'").update()
-        val sagaIds = List(2 * outboxRelayProperties.batchSize) {
-            UUID.randomUUID().also {
-                paymentOutbox.addRequest(paymentRequest(), OrderStatus.PENDING, SagaStatus.STARTED, OutboxStatus.STARTED, it)
-            }
-        }
-        val twoRelays = TwoRelays()
-        whenever(paymentRequestPublisher.publish(any())).thenAnswer {
-            twoRelays.publish((it.arguments[0] as PaymentOutboxMessage).sagaId)
-        }
-
-        twoRelays.run { paymentOutboxRelay.processOutboxMessage() }
-
-        assertThat(twoRelays.sentIds()).containsExactlyInAnyOrderElementsOf(sagaIds)
-        assertThat(twoRelays.sentPerRelay()).containsExactly(outboxRelayProperties.batchSize, outboxRelayProperties.batchSize)
-        assertThat(outboxStatuses("payment_outbox", sagaIds)).hasSize(sagaIds.size).containsOnly(OutboxStatus.COMPLETED)
-    }
-
-    /** The same for the restaurant approval relay, which sends the PROCESSING rows. */
-    @Test
-    fun `two instances' approval relays send each request once`() {
-        jdbcClient.sql("DELETE FROM \"order\".restaurant_approval_outbox WHERE outbox_status = 'STARTED'").update()
-        val sagaIds = List(2 * outboxRelayProperties.batchSize) {
-            UUID.randomUUID().also {
-                restaurantApprovalOutbox.addRequest(approvalRequest(), OrderStatus.PAID, SagaStatus.PROCESSING, OutboxStatus.STARTED, it)
-            }
-        }
-        val twoRelays = TwoRelays()
-        whenever(restaurantApprovalRequestPublisher.publish(any())).thenAnswer {
-            twoRelays.publish((it.arguments[0] as RestaurantApprovalOutboxMessage).sagaId)
-        }
-
-        twoRelays.run { restaurantApprovalOutboxRelay.processOutboxMessage() }
-
-        assertThat(twoRelays.sentIds()).containsExactlyInAnyOrderElementsOf(sagaIds)
-        assertThat(twoRelays.sentPerRelay()).containsExactly(outboxRelayProperties.batchSize, outboxRelayProperties.batchSize)
-        assertThat(outboxStatuses("restaurant_approval_outbox", sagaIds)).hasSize(sagaIds.size).containsOnly(OutboxStatus.COMPLETED)
-    }
-
     private fun paymentRequest() = PaymentRequestPayload(
         orderId = order.id.value.toString(),
         customerId = order.customerId.value.toString(),
@@ -339,13 +255,6 @@ class OrderSagaConcurrencyTest {
         createdAt = ZonedDateTime.now(ZoneOffset.UTC),
         paymentOrderStatus = "PENDING",
     )
-
-    private fun outboxStatuses(table: String, sagaIds: List<UUID>): List<OutboxStatus> =
-        jdbcClient.sql("SELECT saga_id, outbox_status FROM \"order\".$table")
-            .query { row, _ -> row.getObject("saga_id", UUID::class.java) to OutboxStatus.valueOf(row.getString("outbox_status")) }
-            .list()
-            .filter { it.first in sagaIds }
-            .map { it.second }
 
     companion object {
         private const val UNIQUE_VIOLATION_SQL_STATE = "23505"

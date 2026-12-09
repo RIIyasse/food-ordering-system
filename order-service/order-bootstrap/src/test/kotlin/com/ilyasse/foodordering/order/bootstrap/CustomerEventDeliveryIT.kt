@@ -37,7 +37,6 @@ private const val TOPIC = "customer"
 @SpringBootTest(
     properties = [
         "kafka-config.schema-registry-url=$SCHEMA_REGISTRY", // Confluent's in-memory registry, shared with the test
-        "order-service.outbox-scheduler-initial-delay=3600000",
         "spring.ai.openai.api-key=not-used",
         "spring.jpa.show-sql=false",
         "spring.flyway.locations=classpath:db/migration,classpath:db/test-stubs",

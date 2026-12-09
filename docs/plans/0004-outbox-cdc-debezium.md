@@ -11,8 +11,9 @@ updated: 2026-12-09
 
 Implements [ADR-0004](../adr/0004-outbox-cdc-debezium.md). How it works: [docs/outbox-cdc.md](../outbox-cdc.md).
 
-Order: phase 0, phase 1 (customer-service, the pilot), phase 2 (order, payment, restaurant), phase 3. Each service
-moves on its own. Its relay stays until Debezium sends its events, so nothing is ever without a sender.
+Order: phase 0, phase 1 (customer-service, the pilot), phase 2 (order, payment, restaurant), phase 3. Phases 2 and 3
+became one clean cut (see the notes, 2026-12-09): the relays and their tables are removed in the same change that moves
+the saga state, with no flag and no period where both run.
 
 ## Tasks
 
@@ -67,40 +68,37 @@ moves on its own. Its relay stays until Debezium sends its events, so nothing is
 
 ### Phase 2: order, payment, restaurant (saga state out of the outbox tables)
 
-Expand and contract, because the migrations must work with the previous release:
-
-#### 5. Expand
-- [ ] order-service `V4__saga_state_and_outbox_event.sql`: `order.outbox_event` with its grants to `debezium`; new tables `payment_saga`
-      and `restaurant_approval_saga` with the saga columns (`id`, `saga_id`, `type`, `saga_status`, `order_status`,
-      `version`, `created_at`); copy the open sagas. Same for payment-service (`payment_status`) and
-      restaurant-service (`approval_status`).
-      Payment-service and restaurant-service done: `V3__order_saga_and_outbox_event.sql`, tables
-      `payment.order_saga` and `restaurant.order_saga` (see the notes).
-- [ ] The saga steps and the request handlers write the saga state to the new tables and the message to
-      `outbox_event` (via `OutboxEventWriter`) when the flag is `cdc`. Payment-service and restaurant-service done
-      (`OrderSagaOutbox`). A compensation writes a new refund event; it no
-      longer rewrites the payload of an existing row.
-- [ ] The idempotency checks read the saga tables (`saga_status`, `payment_status`, `approval_status`), not
-      `outbox_status`. Payment-service and restaurant-service done.
-- [ ] Add the three `outbox_event` tables to the publication and to `table.include.list`. Payment-service's and restaurant-service's added.
+#### 5. Saga state and events
+- [x] order-service `V4__saga_state_and_outbox_event.sql`: `order.outbox_event` with its grants to `debezium`; new
+      tables `payment_saga` and `restaurant_approval_saga` with the saga columns (`id`, `saga_id`, `type`,
+      `saga_status`, `order_status`, `version`, `created_at`). payment-service and restaurant-service:
+      `V3__order_saga_and_outbox_event.sql`, tables `payment.order_saga` and `restaurant.order_saga`, which keep the
+      response given (`payload jsonb`).
+- [x] The saga steps and the request handlers write the saga state to the new tables and the message to
+      `outbox_event` (via `OutboxEventWriter`): `PaymentSagaStore`, `RestaurantApprovalSagaStore` (order-service),
+      `OrderSagaOutbox` (payment-service, restaurant-service). A compensation writes a new refund event; it no longer
+      rewrites the payload of an existing row.
+- [x] The idempotency checks read the saga tables (`saga_status`, `payment_status`, `approval_status`), not
+      `outbox_status`.
+- [x] Add the three `outbox_event` tables to the publication and to `table.include.list`.
 
 #### 6. Tests
-- [ ] `OrderSagaTest` and the saga steps' tests on the new tables.
-- [ ] One end-to-end test per saga scenario of docs/saga.md (paid and approved, payment failed, restaurant rejected and
-      refunded) through Debezium.
-- [ ] `OrderSagaConcurrencyTest`: the same response twice still changes the saga once.
+- [x] `OrderSagaTest` and the request handlers' tests on the new tables and the recorded events.
+- [x] `OrderCdcOutboxIT`, `PaymentCdcOutboxIT`, `RestaurantCdcOutboxIT`: the events written to `outbox_event`, read back
+      as Avro, for each saga scenario of docs/saga.md.
+- [ ] One end-to-end test of a whole saga through Debezium, all services on kind.
+- [x] `OrderSagaConcurrencyTest`, `PaymentRequestConcurrencyIT`, `RestaurantApprovalRequestConcurrencyIT`: the same
+      message twice, also at the same time, still changes the saga once.
 
-#### 7. Switch
-- [ ] Flag `cdc` in the local overlay for the three services, then on GKE.
-- [ ] Wait until no relay has a `STARTED` row left, then remove the old relay path.
+### Phase 3: remove the relays
 
-### Phase 3: contract and documentation
-
-#### 8. Remove the relays
-- [ ] Remove the relays, cleaners, `OutboxSends`, `nextAttempt`, `OutboxRelayProperties`, the `outbox-scheduler-*`
-      settings, the `outbox.publisher` flag, and `TwoRelays` with its tests.
-- [ ] Migrations that drop `outbox_status`, `attempts`, `processed_at`, the `outbox_status` types and the old tables.
-- [ ] README: remove `OUTBOX_RELAY_*` from "Configuration"; describe the connector.
+#### 7. Clean cut
+- [x] Remove the relays, cleaners, publishers, `OutboxSends`, `nextAttempt`, `OutboxRelayProperties`,
+      `OutboxScheduler`, `SchedulerConfig`, the `outbox-scheduler-*` settings, the `outbox.publisher` flag, `TwoRelays`
+      with its tests, the `kafka-producer` module and `kafka-producer-config`.
+- [x] Migrations that drop the old outbox tables and the `outbox_status` types (customer `V5`, payment and restaurant
+      `V4`, order `V4`). No copy: the events still waiting are not sent.
+- [x] README: remove `OUTBOX_RELAY_*` and `OUTBOX_PUBLISHER` from "Configuration"; the local overlay sets no flag.
 
 #### 9. Operations
 - [ ] Alerts: connector or task not `RUNNING`; slot lag (`pg_wal_lsn_diff(pg_current_wal_lsn(),
@@ -109,7 +107,8 @@ Expand and contract, because the migrations must work with the previous release:
 - [ ] Failover: enable failover slots (`slot.failover: true` in Debezium, CloudNativePG replica slot sync) before the
       production database has more than one instance.
 - [ ] `overlays/gcp`: Connect and connector like local; measure the added cost.
-- [ ] Update docs/saga.md (tables, "Kafka is down after the commit") and ADR index status.
+- [x] Update docs/saga.md, docs/order-service-flows.md and docs/outbox-cdc.md.
+- [ ] ADR index status.
 
 ## Notes
 
@@ -163,23 +162,23 @@ Decisions or findings made while implementing go here.
 - Task 4, open: an event written before the slot exists is never sent (`snapshot.mode: no_data`). On a new cluster,
   `up.sh` starts the connector after the services: create no customer before it prints "Ready". On GKE, deploy with
   `relay` first, and switch once the connector is `READY`.
+- 2026-12-09, clean cut instead of expand and contract: keeping the relay and Debezium side by side behind
+  `outbox.publisher` (the `cdc-drain` step, and in order-service sagas that stay in the table they started in) was too
+  much code for a project with no real users. The relays, the flag and the old tables are removed at once; the
+  migrations drop the old tables with no copy. On a cluster that ran the relays, recreate it (README). The notes of
+  tasks 3 and 4 about `cdc-drain` and the measures describe that earlier state.
 - Task 5, payment-service: the saga table is `order_saga` (rule 2's renaming: `order_outbox` → `order_saga`). It keeps
-  the response (`payload jsonb`): a request delivered again is answered with it, as before, by writing a new event. Its
-  unique index `(type, saga_id, payment_status)` stops two concurrent copies, as `order_outbox`'s did. `V3` copies the
-  responses already in `order_outbox`, the oldest per saga and status.
-- Task 5, payment-service: the use case talks to a `PaymentResponseOutbox`. `OrderOutbox` (relay) and `OrderSagaOutbox`
-  (`cdc`, `cdc-drain`) both look for an earlier answer in both tables. With `cdc`, a row of `order_outbox` counts in
-  any outbox status: a `STARTED` row written by the previous release, or by an instance still on `relay` while the
-  flag changes, is an answer the relay has not sent yet, and `order_saga` does not have it. Missing it would pay twice.
-  With `relay`, the check of `order_outbox` is unchanged (`COMPLETED` only), plus `order_saga`.
-- Task 5, payment-service, for phase 3: `order_outbox` rows written after `V3` are not in `order_saga`. The migration
-  that drops `order_outbox` copies them first.
-- Task 5, restaurant-service: the same as payment-service, with one response per saga (one approval step): the lookups
-  and the unique index of `restaurant.order_saga` are `(type, saga_id)`, without `approval_status`. `V3` copies the
-  oldest `order_outbox` row of each saga.
-- Task 5, payment-service and restaurant-service, open: not yet checked on kind. A cluster that already runs must apply the new
-  `outbox_publication` table and the new `table.include.list` without recreating the slot; check that CloudNativePG
-  alters the publication in place.
+  the response (`payload jsonb`): a request delivered again is answered with it by writing a new event. Its unique
+  index `(type, saga_id, payment_status)` stops two concurrent copies. `V3` copied the responses already in
+  `order_outbox` before the clean cut was decided; `V4` then drops the table.
+- Task 5, restaurant-service: the same, with one response per saga (one approval step): the lookups and the unique
+  index of `restaurant.order_saga` are `(type, saga_id)`, without `approval_status`.
+- Task 5, order-service: one row per saga step in `payment_saga` and `restaurant_approval_saga`, moved as the saga moves.
+  Each request (pay, approve, refund) is a new event. The unique index `(type, saga_id)` and the `version` stop two
+  concurrent copies of a response.
+- Task 5, open: not yet checked on kind. A cluster that already runs must apply the new `outbox_publication` tables and
+  `table.include.list` without recreating the slot (check that CloudNativePG alters the publication in place), and
+  CloudNativePG must quote the schema `order` (a reserved word) in `outbox_publication`.
 - For task 6: `OrderSagaConcurrencyTest`, "an approval response handled twice", can fail on a loaded machine. The step reads
-  the payment row after the point where the test holds both transactions, so the loser can get an `OrderDomainException`
+  the payment saga row after the point where the test holds both transactions, so the loser can get an `OrderDomainException`
   instead of the optimistic lock failure. The order is still approved once.

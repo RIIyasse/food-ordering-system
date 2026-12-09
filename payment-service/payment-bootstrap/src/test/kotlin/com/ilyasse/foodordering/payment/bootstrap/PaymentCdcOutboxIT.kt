@@ -4,8 +4,6 @@ import com.ilyasse.foodordering.common.domain.valueobject.PaymentOrderStatus
 import com.ilyasse.foodordering.common.domain.valueobject.PaymentStatus
 import com.ilyasse.foodordering.common.test.NoKafka
 import com.ilyasse.foodordering.kafka.order.avro.model.PaymentResponseAvroModel
-import com.ilyasse.foodordering.payment.application.outbox.order.OrderOutboxCleaner
-import com.ilyasse.foodordering.payment.application.outbox.order.OrderOutboxRelay
 import com.ilyasse.foodordering.payment.application.port.output.persistence.CreditEntryRepository
 import com.ilyasse.foodordering.payment.application.usecase.paymentrequest.HandlePaymentRequestUseCase
 import com.ilyasse.foodordering.payment.application.usecase.paymentrequest.dto.PaymentRequest
@@ -17,7 +15,6 @@ import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.whenever
-import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.dao.DataAccessException
@@ -38,7 +35,7 @@ import java.util.concurrent.TimeUnit.SECONDS
 import kotlin.time.Clock
 
 /**
- * The payment requests with `outbox.publisher: cdc`, on a real PostgreSQL: each response is kept in order_saga, and its
+ * The payment requests on a real PostgreSQL: each response is kept in order_saga, and its
  * message is written to `outbox_event`, which stays empty. A request delivered again moves the credit at most once.
  * No Debezium here: a trigger copies the inserts of `outbox_event` to a table the tests read.
  */
@@ -47,7 +44,6 @@ import kotlin.time.Clock
         NoKafka.BOOTSTRAP_SERVERS,
         "kafka-config.schema-registry-url=mock://payment-cdc-outbox", // Confluent's in-memory registry
         "kafka-consumer-config.auto-startup=false",
-        "outbox.publisher=cdc",
         "spring.jpa.show-sql=false",
     ]
 )
@@ -57,12 +53,6 @@ class PaymentCdcOutboxIT {
 
     @Autowired
     private lateinit var handlePaymentRequestUseCase: HandlePaymentRequestUseCase
-
-    @Autowired
-    private lateinit var relay: ObjectProvider<OrderOutboxRelay>
-
-    @Autowired
-    private lateinit var cleaner: ObjectProvider<OrderOutboxCleaner>
 
     @Autowired
     private lateinit var jdbcClient: JdbcClient
@@ -96,7 +86,7 @@ class PaymentCdcOutboxIT {
     }
 
     @Test
-    fun `a payment and its refund write their responses to order_saga and outbox_event, and nothing to order_outbox`() {
+    fun `a payment and its refund write their responses to order_saga and outbox_event`() {
         handlePaymentRequestUseCase.completePayment(paymentRequest())
         handlePaymentRequestUseCase.cancelPayment(paymentRequest(PaymentOrderStatus.CANCELLED))
 
@@ -112,7 +102,6 @@ class PaymentCdcOutboxIT {
         assertThat(sagaRows()).containsExactlyInAnyOrder(PaymentStatus.COMPLETED, PaymentStatus.CANCELLED)
         assertThat(credit()).isEqualByComparingTo(INITIAL_CREDIT)
         assertThat(count("outbox_event")).isZero()
-        assertThat(count("order_outbox WHERE saga_id = '$sagaId'")).isZero()
     }
 
     @Test
@@ -147,32 +136,6 @@ class PaymentCdcOutboxIT {
         assertThat(((failures.single() as DataAccessException).rootCause as? SQLException)?.sqlState).isEqualTo("23505")
         assertThat(insertedEvents()).hasSize(1)
         assertPaidOnce()
-    }
-
-    // The previous release, or an instance with the relay, answered: its row waits in order_outbox for the relay.
-    @Test
-    fun `a request answered in order_outbox and not sent yet is not paid twice`() {
-        handlePaymentRequestUseCase.completePayment(paymentRequest())
-        jdbcClient.sql(
-            """
-            INSERT INTO payment.order_outbox (id, saga_id, created_at, type, payload, outbox_status, payment_status, version)
-            SELECT gen_random_uuid(), saga_id, created_at, type, payload, 'STARTED', payment_status, 0
-            FROM payment.order_saga WHERE saga_id = ?
-            """
-        ).param(sagaId).update()
-        jdbcClient.sql("DELETE FROM payment.order_saga WHERE saga_id = ?").param(sagaId).update()
-
-        handlePaymentRequestUseCase.completePayment(paymentRequest())
-
-        assertThat(insertedEvents()).hasSize(2)
-        assertThat(sagaRows()).isEmpty()
-        assertPaidOnceInCredit()
-    }
-
-    @Test
-    fun `the relay and the cleaner do not exist`() {
-        assertThat(relay.ifAvailable).isNull()
-        assertThat(cleaner.ifAvailable).isNull()
     }
 
     private fun assertPaidOnce() {

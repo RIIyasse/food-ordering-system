@@ -33,7 +33,6 @@ import java.util.concurrent.TimeUnit.SECONDS
         NoKafka.BOOTSTRAP_SERVERS,
         NoKafka.SCHEMA_REGISTRY_URL,
         "kafka-consumer-config.auto-startup=false",
-        "order-service.outbox-scheduler-initial-delay=3600000",
         "spring.ai.openai.api-key=not-used",
         "spring.jpa.show-sql=false",
         // The order migrations, plus an empty stand-in for the restaurant view that Hibernate validates.

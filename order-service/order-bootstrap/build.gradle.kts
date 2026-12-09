@@ -27,8 +27,7 @@ dependencies {
     testImplementation(libs.testcontainersPostgresql)     // the PostgreSQL the concurrency tests run against
     testImplementation(libs.testcontainersJunitJupiter)   // starts and stops the container with the test class
     testImplementation(projects.common.commonTest)        // RestartKeepsDataIT
-    testImplementation("com.ilyasse.foodordering:saga")   // SagaStatus of the outbox rows
-    testImplementation("com.ilyasse.foodordering:outbox") // OutboxStatus of the outbox rows
+    testImplementation("com.ilyasse.foodordering:saga")   // SagaStatus of the saga rows
     testImplementation("com.ilyasse.foodordering:kafka-model") // CustomerAvroModel, the value of the customer events
     testImplementation(libs.springKafka)                  // the Kafka producer of CustomerEventDeliveryIT
     testImplementation(libs.kafkaAvroSerializer)          // the Avro value, as customer-service writes it

@@ -1,10 +1,11 @@
 # Outbox with change data capture (Debezium)
 
-How the services publish their events with Debezium, and what it changes compared with the polling relays.
+How the services publish their events with Debezium, and what it changed compared with the polling relays they used
+before.
 Decision: [ADR-0004](adr/0004-outbox-cdc-debezium.md). Work: [PLAN-0004](plans/0004-outbox-cdc-debezium.md).
 
-> Status: **in progress**. customer-service can use Debezium (`outbox.publisher: cdc`, on in the local cluster). The
-> relays stay the default, and the only method of the three other services, until PLAN-0004 is done.
+> Status: **in use** by the four services. The polling relays, their tables and their settings are removed
+> (PLAN-0004, 2026-12-09). Open: alerts, runbook, failover slots and GKE (PLAN-0004, task 9).
 
 ## Why an outbox
 
@@ -14,7 +15,7 @@ exists. If it rolls back, the message does not exist. A second component then se
 
 The two methods below differ only in this second component.
 
-## The polling relay (today)
+## The polling relay (before, removed)
 
 ```mermaid
 sequenceDiagram
@@ -89,7 +90,7 @@ sequenceDiagram
     D->>DB: confirm the WAL position (the slot moves forward)
 ```
 
-### What changes in the services
+### What changed in the services
 
 | Before | After |
 |---|---|

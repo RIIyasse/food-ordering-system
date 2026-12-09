@@ -18,8 +18,8 @@ internal class CreateOrderService(
 
     override fun createOrder(createOrderCommand: CreateOrderCommand): CreateOrderResponse {
         val orderPreferences = interpretOrderNotes(createOrderCommand.orderNotes)
-        // The order and its payment outbox message are saved together in one transaction.
-        val orderCreatedEvent = createOrderTransaction.persistOrderAndOutbox(createOrderCommand, orderPreferences)
+        // The order, its saga and its payment request are saved together in one transaction.
+        val orderCreatedEvent = createOrderTransaction.persistOrderAndStartSaga(createOrderCommand, orderPreferences)
         logger.info("Order is created with id {}", orderCreatedEvent.aggregateId)
         return CreateOrderResponse(orderCreatedEvent.getTrackingId(), orderCreatedEvent.getOrderStatus(), "Order created successfully")
     }

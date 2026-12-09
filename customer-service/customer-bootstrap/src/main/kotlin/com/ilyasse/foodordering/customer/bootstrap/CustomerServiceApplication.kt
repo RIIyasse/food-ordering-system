@@ -2,7 +2,6 @@ package com.ilyasse.foodordering.customer.bootstrap
 
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import com.ilyasse.foodordering.kafka.config.data.KafkaConfigData
-import com.ilyasse.foodordering.kafka.config.data.KafkaProducerConfigData
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.persistence.autoconfigure.EntityScan
@@ -13,10 +12,11 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories
 @EnableJpaRepositories(basePackages = ["com.ilyasse.foodordering.customer.adapter.persistence"])
 @EntityScan(basePackages = ["com.ilyasse.foodordering.customer.adapter.persistence"])
 // Registers the @ConfigurationProperties classes of the customer modules (CustomerMessagingConfigData), plus the Kafka
-// producer settings. Not the whole kafka-config-data package: this service has no consumer, so no kafka-consumer-config.
+// settings (the Schema Registry of the outbox events). Not the whole kafka-config-data package: this service has no
+// consumer, so no kafka-consumer-config.
 @ConfigurationPropertiesScan("com.ilyasse.foodordering.customer")
-@EnableConfigurationProperties(KafkaConfigData::class, KafkaProducerConfigData::class)
-// Also picks up the outbox module's SchedulerConfig (@EnableScheduling) and the Kafka producer.
+@EnableConfigurationProperties(KafkaConfigData::class)
+// Also picks up the outbox module's OutboxEventWriter.
 @SpringBootApplication(scanBasePackages = ["com.ilyasse.foodordering"])
 class CustomerServiceApplication
 

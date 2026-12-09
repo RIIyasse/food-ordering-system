@@ -3,10 +3,9 @@ package com.ilyasse.foodordering.customer.application.usecase
 import com.ilyasse.foodordering.common.domain.result.Result
 import com.ilyasse.foodordering.common.domain.valueobject.CustomerId
 import com.ilyasse.foodordering.customer.application.error.CustomerError
+import com.ilyasse.foodordering.customer.application.outbox.CustomerEventPayload
 import com.ilyasse.foodordering.customer.application.outbox.CustomerEventType
-import com.ilyasse.foodordering.customer.application.outbox.CustomerOutbox
-import com.ilyasse.foodordering.customer.application.outbox.CustomerOutboxMessage
-import com.ilyasse.foodordering.customer.application.port.output.persistence.CustomerOutboxRepository
+import com.ilyasse.foodordering.customer.application.port.output.messaging.CustomerEventRecorder
 import com.ilyasse.foodordering.customer.application.port.output.persistence.CustomerRepository
 import com.ilyasse.foodordering.customer.application.usecase.createcustomer.CreateCustomerService
 import com.ilyasse.foodordering.customer.application.usecase.createcustomer.dto.CreateCustomerCommand
@@ -16,7 +15,6 @@ import com.ilyasse.foodordering.customer.application.usecase.updatecustomer.Upda
 import com.ilyasse.foodordering.customer.application.usecase.updatecustomer.dto.UpdateCustomerCommand
 import com.ilyasse.foodordering.customer.domain.entity.Customer
 import com.ilyasse.foodordering.customer.domain.exception.CustomerDomainException
-import com.ilyasse.foodordering.outbox.OutboxStatus
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
@@ -30,40 +28,36 @@ import org.mockito.kotlin.whenever
 import java.util.UUID
 
 /**
- * The customer use cases, from the input port to what reaches the output ports. The domain and the customer
- * outbox are the real ones; only the repositories are mocks.
+ * The customer use cases, from the input port to what reaches the output ports. The domain is the real one; the
+ * repository and the event recorder are mocks.
  */
 class CustomerUseCasesTest {
     private val customerRepository: CustomerRepository = mock()
-    private val customerOutboxRepository: CustomerOutboxRepository = mock()
-    private val customerOutbox = CustomerOutbox(customerOutboxRepository)
+    private val customerEventRecorder: CustomerEventRecorder = mock()
 
-    private val createCustomerService = CreateCustomerService(customerRepository, customerOutbox)
-    private val updateCustomerService = UpdateCustomerService(customerRepository, customerOutbox)
-    private val deleteCustomerService = DeleteCustomerService(customerRepository, customerOutbox)
+    private val createCustomerService = CreateCustomerService(customerRepository, customerEventRecorder)
+    private val updateCustomerService = UpdateCustomerService(customerRepository, customerEventRecorder)
+    private val deleteCustomerService = DeleteCustomerService(customerRepository, customerEventRecorder)
 
     private val existing = Customer(CustomerId.new(), "user_1", "First", "User")
 
     @BeforeEach
     fun stubPorts() {
         whenever(customerRepository.save(any())).thenAnswer { it.arguments[0] }
-        whenever(customerOutboxRepository.save(any())).thenAnswer { it.arguments[0] }
         whenever(customerRepository.findById(existing.id)).thenReturn(existing)
     }
 
     @Test
-    fun `creating a customer saves it and a STARTED CREATED outbox message with its values`() {
+    fun `creating a customer saves it and records a CREATED event with its values`() {
         val response = (createCustomerService.createCustomer(CreateCustomerCommand("new_user", "New", "User"))
             as Result.Ok).value
 
         val saved = argumentCaptor<Customer>().apply { verify(customerRepository).save(capture()) }.firstValue
         assertThat(saved.id.value).isEqualTo(response.customerId)
-        val outbox = savedOutboxMessage()
-        assertThat(outbox.outboxStatus).isEqualTo(OutboxStatus.STARTED)
-        assertThat(outbox.processedAt).isNull()
-        assertThat(outbox.payload.eventType).isEqualTo(CustomerEventType.CREATED)
-        assertThat(outbox.payload.customerId).isEqualTo(response.customerId)
-        assertThat(outbox.payload.username).isEqualTo("new_user")
+        val event = recordedEvent()
+        assertThat(event.eventType).isEqualTo(CustomerEventType.CREATED)
+        assertThat(event.customerId).isEqualTo(response.customerId)
+        assertThat(event.username).isEqualTo("new_user")
     }
 
     @Test
@@ -72,18 +66,18 @@ class CustomerUseCasesTest {
             .isInstanceOf(CustomerDomainException::class.java)
 
         verify(customerRepository, never()).save(any())
-        verify(customerOutboxRepository, never()).save(any())
+        verify(customerEventRecorder, never()).record(any())
     }
 
     @Test
-    fun `updating a customer saves the new names and an UPDATED outbox message`() {
+    fun `updating a customer saves the new names and records an UPDATED event`() {
         val result = updateCustomerService.updateCustomer(UpdateCustomerCommand(existing.id.value, "renamed", "First", "User"))
 
         assertThat(result).isEqualTo(Result.Ok(Unit))
 
         verify(customerRepository).save(existing)
         assertThat(existing.username).isEqualTo("renamed")
-        val payload = savedOutboxMessage().payload
+        val payload = recordedEvent()
         assertThat(payload.eventType).isEqualTo(CustomerEventType.UPDATED)
         assertThat(payload.username).isEqualTo("renamed")
         // The version saving the change gives the customer.
@@ -97,7 +91,7 @@ class CustomerUseCasesTest {
         assertThat(result).isEqualTo(Result.Ok(Unit))
 
         verify(customerRepository).delete(existing)
-        val payload = savedOutboxMessage().payload
+        val payload = recordedEvent()
         assertThat(payload.eventType).isEqualTo(CustomerEventType.DELETED)
         assertThat(payload.customerId).isEqualTo(existing.id.value)
         assertThat(payload.username).isEqualTo("user_1")
@@ -114,7 +108,7 @@ class CustomerUseCasesTest {
         assertThat(deleteCustomerService.deleteCustomer(DeleteCustomerCommand(unknownId))).isEqualTo(notFound)
 
         verify(customerRepository, never()).delete(any())
-        verify(customerOutboxRepository, never()).save(any())
+        verify(customerEventRecorder, never()).record(any())
     }
 
     @Test
@@ -125,6 +119,6 @@ class CustomerUseCasesTest {
             .isInstanceOf(IllegalStateException::class.java)
     }
 
-    private fun savedOutboxMessage(): CustomerOutboxMessage =
-        argumentCaptor<CustomerOutboxMessage>().apply { verify(customerOutboxRepository).save(capture()) }.firstValue
+    private fun recordedEvent(): CustomerEventPayload =
+        argumentCaptor<CustomerEventPayload>().apply { verify(customerEventRecorder).record(capture()) }.firstValue
 }

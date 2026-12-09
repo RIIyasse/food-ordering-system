@@ -4,8 +4,6 @@ import com.ilyasse.foodordering.common.domain.valueobject.OrderApprovalStatus
 import com.ilyasse.foodordering.common.domain.valueobject.RestaurantOrderStatus
 import com.ilyasse.foodordering.common.test.NoKafka
 import com.ilyasse.foodordering.kafka.order.avro.model.RestaurantApprovalResponseAvroModel
-import com.ilyasse.foodordering.restaurant.application.outbox.order.OrderOutboxCleaner
-import com.ilyasse.foodordering.restaurant.application.outbox.order.OrderOutboxRelay
 import com.ilyasse.foodordering.restaurant.application.port.output.persistence.RestaurantRepository
 import com.ilyasse.foodordering.restaurant.application.usecase.restaurantapproval.HandleRestaurantApprovalRequestUseCase
 import com.ilyasse.foodordering.restaurant.application.usecase.restaurantapproval.dto.ProductDTO
@@ -18,7 +16,6 @@ import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.whenever
-import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.dao.DataAccessException
@@ -39,7 +36,7 @@ import java.util.concurrent.TimeUnit.SECONDS
 import kotlin.time.Clock
 
 /**
- * The approval requests with `outbox.publisher: cdc`, on a real PostgreSQL with the seed data: each response is kept in
+ * The approval requests on a real PostgreSQL with the seed data: each response is kept in
  * order_saga, and its message is written to `outbox_event`, which stays empty. A request delivered again is decided at
  * most once. No Debezium here: a trigger copies the inserts of `outbox_event` to a table the tests read.
  */
@@ -48,7 +45,6 @@ import kotlin.time.Clock
         NoKafka.BOOTSTRAP_SERVERS,
         "kafka-config.schema-registry-url=mock://restaurant-cdc-outbox", // Confluent's in-memory registry
         "kafka-consumer-config.auto-startup=false",
-        "outbox.publisher=cdc",
         "spring.jpa.show-sql=false",
         "spring.flyway.locations=classpath:db/migration,classpath:db/seed-data",
     ]
@@ -59,12 +55,6 @@ class RestaurantCdcOutboxIT {
 
     @Autowired
     private lateinit var handleRestaurantApprovalRequestUseCase: HandleRestaurantApprovalRequestUseCase
-
-    @Autowired
-    private lateinit var relay: ObjectProvider<OrderOutboxRelay>
-
-    @Autowired
-    private lateinit var cleaner: ObjectProvider<OrderOutboxCleaner>
 
     @Autowired
     private lateinit var jdbcClient: JdbcClient
@@ -96,7 +86,7 @@ class RestaurantCdcOutboxIT {
     }
 
     @Test
-    fun `an approval writes its response to order_saga and outbox_event, and nothing to order_outbox`() {
+    fun `an approval writes its response to order_saga and outbox_event`() {
         handleRestaurantApprovalRequestUseCase.approveOrder(approvalRequest())
 
         val event = insertedEvents().single()
@@ -108,7 +98,6 @@ class RestaurantCdcOutboxIT {
         assertThat(event.value.orderApprovalStatus.name).isEqualTo("APPROVED")
         assertDecidedOnce(OrderApprovalStatus.APPROVED)
         assertThat(count("outbox_event")).isZero()
-        assertThat(count("order_outbox WHERE saga_id = '$sagaId'")).isZero()
     }
 
     @Test
@@ -153,32 +142,6 @@ class RestaurantCdcOutboxIT {
         assertThat(((failures.single() as DataAccessException).rootCause as? SQLException)?.sqlState).isEqualTo("23505")
         assertThat(insertedEvents()).hasSize(1)
         assertDecidedOnce(OrderApprovalStatus.APPROVED)
-    }
-
-    // The previous release, or an instance with the relay, answered: its row waits in order_outbox for the relay.
-    @Test
-    fun `a request answered in order_outbox and not sent yet is not decided twice`() {
-        handleRestaurantApprovalRequestUseCase.approveOrder(approvalRequest())
-        jdbcClient.sql(
-            """
-            INSERT INTO restaurant.order_outbox (id, saga_id, created_at, type, payload, outbox_status, approval_status, version)
-            SELECT gen_random_uuid(), saga_id, created_at, type, payload, 'STARTED', approval_status, 0
-            FROM restaurant.order_saga WHERE saga_id = ?
-            """
-        ).param(sagaId).update()
-        jdbcClient.sql("DELETE FROM restaurant.order_saga WHERE saga_id = ?").param(sagaId).update()
-
-        handleRestaurantApprovalRequestUseCase.approveOrder(approvalRequest())
-
-        assertThat(insertedEvents()).hasSize(2)
-        assertThat(sagaRows()).isEmpty()
-        assertThat(approvalStatuses()).containsExactly(OrderApprovalStatus.APPROVED)
-    }
-
-    @Test
-    fun `the relay and the cleaner do not exist`() {
-        assertThat(relay.ifAvailable).isNull()
-        assertThat(cleaner.ifAvailable).isNull()
     }
 
     private fun assertDecidedOnce(status: OrderApprovalStatus) {

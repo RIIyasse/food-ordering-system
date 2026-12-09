@@ -15,9 +15,8 @@ allOpen {
 dependencies {
     implementation(projects.restaurantService.restaurantApplication)
     implementation(projects.restaurantService.restaurantDomain) // domain entities for the mappers, OrderApprovalStatus (via common-domain)
-    implementation("com.ilyasse.foodordering:outbox")      // OutboxStatus column of the outbox table
     implementation(libs.springBootStarterDataJpa)
-    // Hibernate writes the outbox payload (a JSON column) with Jackson 3; the Kotlin module lets it
+    // Hibernate writes the order_saga payload (a JSON column) with Jackson 3; the Kotlin module lets it
     // read the payload back into its data class (no no-arg constructor).
     runtimeOnly(libs.jacksonModuleKotlin)
     runtimeOnly(libs.postgresql) // JDBC driver, only needed at runtime

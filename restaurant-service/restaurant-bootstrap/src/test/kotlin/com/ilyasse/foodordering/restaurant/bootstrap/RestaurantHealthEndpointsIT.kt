@@ -8,6 +8,5 @@ class RestaurantHealthEndpointsIT : HealthEndpointsIT(
     schema = "restaurant",
     extraArguments = listOf(
         "--kafka-consumer-config.auto-startup=false",
-        "--restaurant-service.outbox-scheduler-initial-delay=3600000",
     ),
 )

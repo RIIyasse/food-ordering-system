@@ -7,19 +7,20 @@ import com.ilyasse.foodordering.common.domain.valueobject.OrderId
 import com.ilyasse.foodordering.common.domain.valueobject.OrderStatus
 import com.ilyasse.foodordering.common.domain.valueobject.PaymentStatus
 import com.ilyasse.foodordering.common.domain.valueobject.RestaurantId
-import com.ilyasse.foodordering.order.application.outbox.OutboxPayloadSerializer
-import com.ilyasse.foodordering.order.application.outbox.payment.PaymentOutbox
-import com.ilyasse.foodordering.order.application.outbox.payment.PaymentOutboxMessage
 import com.ilyasse.foodordering.order.application.outbox.payment.PaymentRequestPayload
-import com.ilyasse.foodordering.order.application.outbox.restaurantapproval.RestaurantApprovalOutbox
-import com.ilyasse.foodordering.order.application.outbox.restaurantapproval.RestaurantApprovalOutboxMessage
 import com.ilyasse.foodordering.order.application.outbox.restaurantapproval.RestaurantApprovalRequestPayload
+import com.ilyasse.foodordering.order.application.port.output.messaging.payment.PaymentRequestRecorder
+import com.ilyasse.foodordering.order.application.port.output.messaging.restaurantapproval.RestaurantApprovalRequestRecorder
 import com.ilyasse.foodordering.order.application.port.output.persistence.OrderRepository
-import com.ilyasse.foodordering.order.application.port.output.persistence.PaymentOutboxRepository
-import com.ilyasse.foodordering.order.application.port.output.persistence.RestaurantApprovalOutboxRepository
+import com.ilyasse.foodordering.order.application.port.output.persistence.PaymentSagaRepository
+import com.ilyasse.foodordering.order.application.port.output.persistence.RestaurantApprovalSagaRepository
+import com.ilyasse.foodordering.order.application.saga.payment.PaymentSaga
 import com.ilyasse.foodordering.order.application.saga.payment.PaymentSagaStep
+import com.ilyasse.foodordering.order.application.saga.payment.PaymentSagaStore
 import com.ilyasse.foodordering.order.application.saga.payment.dto.PaymentResponse
+import com.ilyasse.foodordering.order.application.saga.restaurantapproval.RestaurantApprovalSaga
 import com.ilyasse.foodordering.order.application.saga.restaurantapproval.RestaurantApprovalSagaStep
+import com.ilyasse.foodordering.order.application.saga.restaurantapproval.RestaurantApprovalSagaStore
 import com.ilyasse.foodordering.order.application.saga.restaurantapproval.dto.RestaurantApprovalResponse
 import com.ilyasse.foodordering.order.domain.OrderDomainServiceImpl
 import com.ilyasse.foodordering.order.domain.entity.Order
@@ -27,61 +28,60 @@ import com.ilyasse.foodordering.order.domain.entity.OrderItem
 import com.ilyasse.foodordering.order.domain.valueobject.Product
 import com.ilyasse.foodordering.order.domain.valueobject.ProductId
 import com.ilyasse.foodordering.order.domain.valueobject.TrackingId
-import com.ilyasse.foodordering.outbox.OutboxStatus
-import com.ilyasse.foodordering.saga.SagaConstants.ORDER_SAGA_NAME
 import com.ilyasse.foodordering.saga.SagaStatus
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import tools.jackson.databind.json.JsonMapper
-import tools.jackson.module.kotlin.kotlinModule
-import tools.jackson.module.kotlin.readValue
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.util.UUID
 import kotlin.time.Clock
 
 /**
- * Drives both saga steps, through their use cases, along the scenarios of docs/saga.md and checks the order and the outbox rows after
- * each answer. The repositories are in-memory fakes; the outbox fakes enforce the unique index of the outbox
- * tables on (type, saga_id, saga_status), like PostgreSQL would.
+ * Drives both saga steps, through their use cases, along the scenarios of docs/saga.md and checks the order, the saga
+ * rows and the requests after each answer. The repositories are in-memory fakes that enforce the unique index of the
+ * saga tables on (type, saga_id) and their version, like PostgreSQL would; the recorders keep the events written to
+ * `outbox_event`.
  */
 class OrderSagaTest {
-    private val objectMapper = JsonMapper.builder().addModule(kotlinModule()).build()
     private val orderRepository = InMemoryOrderRepository()
-    private val paymentOutboxTable = InMemoryOutbox<PaymentOutboxMessage>(
-        { it.id }, { it.type }, { it.sagaId }, { it.sagaStatus }, { it.copy() },
-    )
-    private val approvalOutboxTable = InMemoryOutbox<RestaurantApprovalOutboxMessage>(
-        { it.id }, { it.type }, { it.sagaId }, { it.sagaStatus }, { it.copy() },
-    )
-    private val serializer = OutboxPayloadSerializer(objectMapper)
-    private val paymentOutbox = PaymentOutbox(paymentOutboxTable.asPaymentRepository(), serializer)
-    private val restaurantApprovalOutbox = RestaurantApprovalOutbox(approvalOutboxTable.asRestaurantApprovalRepository(), serializer)
+    private val paymentSagaTable = InMemorySagaTable<PaymentSaga>({ it.id }, { it.type }, { it.sagaId }, { it.version }) { it.copy(version = it.version + 1) }
+    private val approvalSagaTable = InMemorySagaTable<RestaurantApprovalSaga>({ it.id }, { it.type }, { it.sagaId }, { it.version }) { it.copy(version = it.version + 1) }
+    private val paymentEvents = mutableListOf<Pair<UUID, PaymentRequestPayload>>()
+    private val approvalEvents = mutableListOf<Pair<UUID, RestaurantApprovalRequestPayload>>()
 
-    private val paymentSagaStep =
-        PaymentSagaStep(OrderDomainServiceImpl(), orderRepository, paymentOutbox, restaurantApprovalOutbox)
+    private val paymentSagaStore = PaymentSagaStore(
+        paymentSagaTable.asPaymentRepository(),
+        object : PaymentRequestRecorder {
+            override fun record(sagaId: UUID, request: PaymentRequestPayload) { paymentEvents += sagaId to request }
+        },
+    )
+    private val approvalSagaStore = RestaurantApprovalSagaStore(
+        approvalSagaTable.asApprovalRepository(),
+        object : RestaurantApprovalRequestRecorder {
+            override fun record(sagaId: UUID, request: RestaurantApprovalRequestPayload) { approvalEvents += sagaId to request }
+        },
+    )
+    private val paymentSagaStep = PaymentSagaStep(OrderDomainServiceImpl(), orderRepository, paymentSagaStore, approvalSagaStore)
     private val restaurantApprovalSagaStep =
-        RestaurantApprovalSagaStep(OrderDomainServiceImpl(), orderRepository, paymentOutbox, restaurantApprovalOutbox)
+        RestaurantApprovalSagaStep(OrderDomainServiceImpl(), orderRepository, paymentSagaStore, approvalSagaStore)
 
     private val sagaId = UUID.randomUUID()
     private val order = order()
 
     @BeforeEach
     fun createOrder() {
-        // What CreateOrderTransaction saves: the PENDING order and its payment request.
+        // What CreateOrderTransaction saves: the PENDING order, its saga and its payment request.
         orderRepository.save(order)
-        paymentOutbox.addRequest(
-            PaymentRequestPayload(
-                orderId = order.id.value.toString(),
-                customerId = order.customerId.value.toString(),
-                price = order.price.amount,
-                createdAt = ZonedDateTime.now(ZoneOffset.UTC),
-                paymentOrderStatus = "PENDING",
-            ),
-            OrderStatus.PENDING, SagaStatus.STARTED, OutboxStatus.STARTED, sagaId,
-        )
-        markPaymentRequestSent()
+        paymentSagaStore.start(sagaId, OrderStatus.PENDING, paymentRequest())
+    }
+
+    @Test
+    fun `starting the saga writes its payment request`() {
+        assertThat(paymentSaga().sagaStatus).isEqualTo(SagaStatus.STARTED)
+        assertThat(paymentSaga().orderStatus).isEqualTo(OrderStatus.PENDING)
+        assertThat(paymentEvents.single().first).isEqualTo(sagaId)
+        assertThat(paymentEvents.single().second.paymentOrderStatus).isEqualTo("PENDING")
     }
 
     @Test
@@ -89,21 +89,21 @@ class OrderSagaTest {
         paymentSagaStep.paymentCompleted(paymentResponse(PaymentStatus.COMPLETED))
 
         assertThat(order.orderStatus).isEqualTo(OrderStatus.PAID)
-        assertThat(paymentRow().sagaStatus).isEqualTo(SagaStatus.PROCESSING)
-        assertThat(paymentRow().processedAt).isNotNull()
-        val approvalRequest = approvalRow()
-        assertThat(approvalRequest.sagaStatus).isEqualTo(SagaStatus.PROCESSING)
-        assertThat(approvalRequest.outboxStatus).isEqualTo(OutboxStatus.STARTED)
-        val approvalPayload = objectMapper.readValue<RestaurantApprovalRequestPayload>(approvalRequest.payload)
-        assertThat(approvalPayload.orderId).isEqualTo(order.id.value.toString())
-        assertThat(approvalPayload.restaurantOrderStatus).isEqualTo("PAID")
-        assertThat(approvalPayload.products).hasSize(1)
+        assertThat(paymentSaga().sagaStatus).isEqualTo(SagaStatus.PROCESSING)
+        assertThat(approvalSaga().sagaStatus).isEqualTo(SagaStatus.PROCESSING)
+        val (approvalSagaId, approvalRequest) = approvalEvents.single()
+        assertThat(approvalSagaId).isEqualTo(sagaId)
+        assertThat(approvalRequest.orderId).isEqualTo(order.id.value.toString())
+        assertThat(approvalRequest.restaurantOrderStatus).isEqualTo("PAID")
+        assertThat(approvalRequest.products).hasSize(1)
 
         restaurantApprovalSagaStep.orderApproved(approvalResponse(OrderApprovalStatus.APPROVED))
 
         assertThat(order.orderStatus).isEqualTo(OrderStatus.APPROVED)
-        assertThat(paymentRow().sagaStatus).isEqualTo(SagaStatus.SUCCEEDED)
-        assertThat(approvalRow().sagaStatus).isEqualTo(SagaStatus.SUCCEEDED)
+        assertThat(paymentSaga().sagaStatus).isEqualTo(SagaStatus.SUCCEEDED)
+        assertThat(approvalSaga().sagaStatus).isEqualTo(SagaStatus.SUCCEEDED)
+        assertThat(paymentSaga().orderStatus).isEqualTo(OrderStatus.APPROVED)
+        assertThat(paymentEvents).hasSize(1)
     }
 
     @Test
@@ -112,32 +112,28 @@ class OrderSagaTest {
 
         assertThat(order.orderStatus).isEqualTo(OrderStatus.CANCELLED)
         assertThat(order.failureMessages).containsExactly("not enough credit")
-        assertThat(paymentRow().sagaStatus).isEqualTo(SagaStatus.FAILED)
-        assertThat(approvalOutboxTable.rows).isEmpty()
+        assertThat(paymentSaga().sagaStatus).isEqualTo(SagaStatus.FAILED)
+        assertThat(approvalSagaTable.rows).isEmpty()
+        assertThat(approvalEvents).isEmpty()
     }
 
     @Test
-    fun `scenario 3 - restaurant rejected then payment refunded`() {
+    fun `scenario 3 - restaurant rejected, the refund is a new request, then payment refunded`() {
         paymentSagaStep.paymentCompleted(paymentResponse(PaymentStatus.COMPLETED))
-        markApprovalRequestSent()
 
         restaurantApprovalSagaStep.orderRejected(approvalResponse(OrderApprovalStatus.REJECTED, "product unavailable"))
 
         assertThat(order.orderStatus).isEqualTo(OrderStatus.CANCELLING)
-        assertThat(approvalRow().sagaStatus).isEqualTo(SagaStatus.COMPENSATING)
-        // The saga's payment row now carries the refund request, waiting to be sent again.
-        val refundRequest = paymentRow()
-        assertThat(refundRequest.sagaStatus).isEqualTo(SagaStatus.COMPENSATING)
-        assertThat(refundRequest.outboxStatus).isEqualTo(OutboxStatus.STARTED)
-        assertThat(objectMapper.readValue<PaymentRequestPayload>(refundRequest.payload).paymentOrderStatus)
-            .isEqualTo("CANCELLED")
+        assertThat(paymentSaga().sagaStatus).isEqualTo(SagaStatus.COMPENSATING)
+        assertThat(approvalSaga().sagaStatus).isEqualTo(SagaStatus.COMPENSATING)
+        assertThat(paymentEvents.map { it.second.paymentOrderStatus }).containsExactly("PENDING", "CANCELLED")
+        assertThat(paymentEvents.map { it.first }).containsOnly(sagaId)
 
-        markPaymentRequestSent()
         paymentSagaStep.paymentRefunded(paymentResponse(PaymentStatus.CANCELLED))
 
         assertThat(order.orderStatus).isEqualTo(OrderStatus.CANCELLED)
-        assertThat(paymentRow().sagaStatus).isEqualTo(SagaStatus.COMPENSATED)
-        assertThat(approvalRow().sagaStatus).isEqualTo(SagaStatus.COMPENSATED)
+        assertThat(paymentSaga().sagaStatus).isEqualTo(SagaStatus.COMPENSATED)
+        assertThat(approvalSaga().sagaStatus).isEqualTo(SagaStatus.COMPENSATED)
     }
 
     @Test
@@ -148,54 +144,45 @@ class OrderSagaTest {
         paymentSagaStep.paymentFailed(paymentResponse(PaymentStatus.FAILED, "refund invalid"))
 
         assertThat(order.orderStatus).isEqualTo(OrderStatus.CANCELLED)
-        assertThat(paymentRow().sagaStatus).isEqualTo(SagaStatus.FAILED)
-        assertThat(approvalRow().sagaStatus).isEqualTo(SagaStatus.FAILED)
-    }
-
-    @Test
-    fun `every row ends in a status the outbox cleaners delete`() {
-        val deletedByCleaners = listOf(SagaStatus.SUCCEEDED, SagaStatus.FAILED, SagaStatus.COMPENSATED)
-        paymentSagaStep.paymentCompleted(paymentResponse(PaymentStatus.COMPLETED))
-        restaurantApprovalSagaStep.orderRejected(approvalResponse(OrderApprovalStatus.REJECTED))
-        paymentSagaStep.paymentRefunded(paymentResponse(PaymentStatus.CANCELLED))
-
-        assertThat(paymentOutboxTable.rows + approvalOutboxTable.rows).hasSize(2)
-        assertThat(paymentOutboxTable.rows.map { it.sagaStatus } + approvalOutboxTable.rows.map { it.sagaStatus })
-            .allMatch { it in deletedByCleaners }
+        assertThat(paymentSaga().sagaStatus).isEqualTo(SagaStatus.FAILED)
+        assertThat(approvalSaga().sagaStatus).isEqualTo(SagaStatus.FAILED)
     }
 
     @Test
     fun `ignores a payment response delivered twice`() {
         paymentSagaStep.paymentCompleted(paymentResponse(PaymentStatus.COMPLETED))
-        val rowsAfterFirstDelivery = paymentOutboxTable.rows + approvalOutboxTable.rows
+        val rowsAfterFirstDelivery = paymentSagaTable.rows + approvalSagaTable.rows
 
         paymentSagaStep.paymentCompleted(paymentResponse(PaymentStatus.COMPLETED)) // would throw: the order is no longer PENDING
 
         assertThat(order.orderStatus).isEqualTo(OrderStatus.PAID)
-        assertThat(paymentOutboxTable.rows + approvalOutboxTable.rows).isEqualTo(rowsAfterFirstDelivery)
+        assertThat(paymentSagaTable.rows + approvalSagaTable.rows).isEqualTo(rowsAfterFirstDelivery)
+        assertThat(approvalEvents).hasSize(1)
     }
 
     @Test
     fun `ignores an approval response delivered twice`() {
         paymentSagaStep.paymentCompleted(paymentResponse(PaymentStatus.COMPLETED))
         restaurantApprovalSagaStep.orderRejected(approvalResponse(OrderApprovalStatus.REJECTED))
-        val rowsAfterFirstDelivery = paymentOutboxTable.rows + approvalOutboxTable.rows
+        val rowsAfterFirstDelivery = paymentSagaTable.rows + approvalSagaTable.rows
 
         restaurantApprovalSagaStep.orderRejected(approvalResponse(OrderApprovalStatus.REJECTED))
 
         assertThat(order.orderStatus).isEqualTo(OrderStatus.CANCELLING)
-        assertThat(paymentOutboxTable.rows + approvalOutboxTable.rows).isEqualTo(rowsAfterFirstDelivery)
+        assertThat(paymentSagaTable.rows + approvalSagaTable.rows).isEqualTo(rowsAfterFirstDelivery)
+        assertThat(paymentEvents.map { it.second.paymentOrderStatus }).containsExactly("PENDING", "CANCELLED")
     }
 
-    private fun paymentRow(): PaymentOutboxMessage = paymentOutboxTable.rows.single()
-    private fun approvalRow(): RestaurantApprovalOutboxMessage = approvalOutboxTable.rows.single()
+    private fun paymentSaga(): PaymentSaga = paymentSagaTable.rows.single()
+    private fun approvalSaga(): RestaurantApprovalSaga = approvalSagaTable.rows.single()
 
-    /** What the outbox relays do once Kafka acknowledged the request. */
-    private fun markPaymentRequestSent() =
-        paymentOutbox.save(paymentRow().apply { outboxStatus = OutboxStatus.COMPLETED })
-
-    private fun markApprovalRequestSent() =
-        restaurantApprovalOutbox.save(approvalRow().apply { outboxStatus = OutboxStatus.COMPLETED })
+    private fun paymentRequest() = PaymentRequestPayload(
+        orderId = order.id.value.toString(),
+        customerId = order.customerId.value.toString(),
+        price = order.price.amount,
+        createdAt = ZonedDateTime.now(ZoneOffset.UTC),
+        paymentOrderStatus = "PENDING",
+    )
 
     private fun paymentResponse(status: PaymentStatus, vararg failureMessages: String) = PaymentResponse(
         id = UUID.randomUUID().toString(),
@@ -238,58 +225,41 @@ class OrderSagaTest {
     }
 
     /**
-     * Stores copies, like a database: a change to a message is only seen once it is saved.
-     * Rejects a second row with the same (type, saga id, saga status), like the unique index of the outbox tables.
+     * A saga table: copies, like a database; one row per (type, saga id), like its unique index; and a version that
+     * rejects a save made from a stale copy.
      */
-    private class InMemoryOutbox<M>(
-        private val id: (M) -> UUID,
-        private val type: (M) -> String,
-        private val sagaId: (M) -> UUID,
-        private val sagaStatus: (M) -> SagaStatus,
-        private val copy: (M) -> M,
+    private class InMemorySagaTable<S>(
+        private val id: (S) -> UUID,
+        private val type: (S) -> String,
+        private val sagaId: (S) -> UUID,
+        private val version: (S) -> Int,
+        private val nextVersion: (S) -> S,
     ) {
-        private val stored = linkedMapOf<UUID, M>()
-        val rows: List<M> get() = stored.values.map(copy)
+        private val stored = linkedMapOf<UUID, S>()
+        val rows: List<S> get() = stored.values.toList()
 
-        fun save(message: M): M {
-            val duplicate = stored.values.any {
-                id(it) != id(message) && type(it) == type(message) &&
-                    sagaId(it) == sagaId(message) && sagaStatus(it) == sagaStatus(message)
+        fun save(saga: S): S {
+            check(stored.values.none { id(it) != id(saga) && type(it) == type(saga) && sagaId(it) == sagaId(saga) }) {
+                "unique index (type, saga_id) violated for saga ${sagaId(saga)}"
             }
-            check(!duplicate) { "unique index (type, saga_id, saga_status) violated for saga ${sagaId(message)}" }
-            stored[id(message)] = copy(message)
-            return message
+            stored[id(saga)]?.let { check(version(it) == version(saga)) { "stale copy of saga ${sagaId(saga)}" } }
+            return nextVersion(saga).also { stored[id(saga)] = it }
         }
 
-        fun find(type: String, sagaId: UUID, statuses: Array<out SagaStatus>): M? =
-            stored.values.singleOrNull { type(it) == type && sagaId(it) == sagaId && sagaStatus(it) in statuses }?.let(copy)
+        fun find(type: String, sagaId: UUID): S? = stored.values.singleOrNull { type(it) == type && sagaId(it) == sagaId }
 
-        fun asPaymentRepository(): PaymentOutboxRepository = object : PaymentOutboxRepository {
-            @Suppress("UNCHECKED_CAST")
-            private val outbox = this@InMemoryOutbox as InMemoryOutbox<PaymentOutboxMessage>
-            override fun save(paymentOutboxMessage: PaymentOutboxMessage) = outbox.save(paymentOutboxMessage)
-            override fun findByTypeAndSagaIdAndSagaStatus(type: String, sagaId: UUID, vararg sagaStatus: SagaStatus) =
-                outbox.find(type, sagaId, sagaStatus)
-            override fun findByTypeAndOutboxStatusAndSagaStatus(type: String, outboxStatus: OutboxStatus, vararg sagaStatus: SagaStatus) =
-                error("not used by the sagas")
-            override fun deleteByTypeAndOutboxStatusAndSagaStatus(type: String, outboxStatus: OutboxStatus, vararg sagaStatus: SagaStatus) =
-                error("not used by the sagas")
-            override fun claim(type: String, outboxStatus: OutboxStatus, limit: Int, vararg sagaStatus: SagaStatus) =
-                error("not used by the sagas")
+        @Suppress("UNCHECKED_CAST")
+        fun asPaymentRepository(): PaymentSagaRepository = object : PaymentSagaRepository {
+            private val table = this@InMemorySagaTable as InMemorySagaTable<PaymentSaga>
+            override fun save(paymentSaga: PaymentSaga) = table.save(paymentSaga)
+            override fun findByTypeAndSagaId(type: String, sagaId: UUID) = table.find(type, sagaId)
         }
 
-        fun asRestaurantApprovalRepository(): RestaurantApprovalOutboxRepository = object : RestaurantApprovalOutboxRepository {
-            @Suppress("UNCHECKED_CAST")
-            private val outbox = this@InMemoryOutbox as InMemoryOutbox<RestaurantApprovalOutboxMessage>
-            override fun save(restaurantApprovalOutboxMessage: RestaurantApprovalOutboxMessage) = outbox.save(restaurantApprovalOutboxMessage)
-            override fun findByTypeAndSagaIdAndSagaStatus(type: String, sagaId: UUID, vararg sagaStatus: SagaStatus) =
-                outbox.find(type, sagaId, sagaStatus)
-            override fun findByTypeAndOutboxStatusAndSagaStatus(type: String, outboxStatus: OutboxStatus, vararg sagaStatus: SagaStatus) =
-                error("not used by the sagas")
-            override fun deleteByTypeAndOutboxStatusAndSagaStatus(type: String, outboxStatus: OutboxStatus, vararg sagaStatus: SagaStatus) =
-                error("not used by the sagas")
-            override fun claim(type: String, outboxStatus: OutboxStatus, limit: Int, vararg sagaStatus: SagaStatus) =
-                error("not used by the sagas")
+        @Suppress("UNCHECKED_CAST")
+        fun asApprovalRepository(): RestaurantApprovalSagaRepository = object : RestaurantApprovalSagaRepository {
+            private val table = this@InMemorySagaTable as InMemorySagaTable<RestaurantApprovalSaga>
+            override fun save(restaurantApprovalSaga: RestaurantApprovalSaga) = table.save(restaurantApprovalSaga)
+            override fun findByTypeAndSagaId(type: String, sagaId: UUID) = table.find(type, sagaId)
         }
     }
 }

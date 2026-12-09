@@ -1,8 +1,6 @@
 package com.ilyasse.foodordering.customer.bootstrap
 
 import com.ilyasse.foodordering.common.domain.result.Result
-import com.ilyasse.foodordering.customer.application.outbox.CustomerOutboxCleaner
-import com.ilyasse.foodordering.customer.application.outbox.CustomerOutboxRelay
 import com.ilyasse.foodordering.customer.application.usecase.createcustomer.CreateCustomerUseCase
 import com.ilyasse.foodordering.customer.application.usecase.createcustomer.dto.CreateCustomerCommand
 import com.ilyasse.foodordering.customer.application.usecase.deletecustomer.DeleteCustomerUseCase
@@ -17,7 +15,6 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
-import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -31,14 +28,13 @@ import org.testcontainers.postgresql.PostgreSQLContainer
 import java.util.UUID
 
 /**
- * The customer use cases with `outbox.publisher: cdc`, on a real PostgreSQL: each change writes its event to
+ * The customer use cases on a real PostgreSQL: each change writes its event to
  * `outbox_event`, and leaves nothing there. No Debezium here: a trigger copies the inserts to a table the tests read.
  */
 @SpringBootTest(
     properties = [
         "kafka-config.bootstrap-servers=localhost:9092", // never used
         "kafka-config.schema-registry-url=mock://customer-cdc-outbox", // Confluent's in-memory registry
-        "outbox.publisher=cdc",
         "spring.jpa.show-sql=false",
     ]
 )
@@ -57,12 +53,6 @@ class CustomerCdcOutboxIT {
 
     @Autowired
     private lateinit var outboxEventWriter: OutboxEventWriter
-
-    @Autowired
-    private lateinit var relay: ObjectProvider<CustomerOutboxRelay>
-
-    @Autowired
-    private lateinit var cleaner: ObjectProvider<CustomerOutboxCleaner>
 
     @Autowired
     private lateinit var transactionTemplate: TransactionTemplate
@@ -91,7 +81,7 @@ class CustomerCdcOutboxIT {
     }
 
     @Test
-    fun `each change writes its event to outbox_event, which stays empty, and nothing to customer_outbox`() {
+    fun `each change writes its event to outbox_event, which stays empty`() {
         val customerId = createCustomer()
         updateCustomerUseCase.updateCustomer(UpdateCustomerCommand(customerId, "renamed", "First", "Last"))
         deleteCustomerUseCase.deleteCustomer(DeleteCustomerCommand(customerId))
@@ -107,7 +97,6 @@ class CustomerCdcOutboxIT {
         assertThat(events.map { it.value.version }).containsExactly(0L, 1L, 2L)
         assertThat(events.last().value.username).isEqualTo("renamed")
         assertThat(count("outbox_event")).isZero()
-        assertThat(count("customer_outbox")).isZero()
     }
 
     @Test
@@ -132,12 +121,6 @@ class CustomerCdcOutboxIT {
 
         assertThatThrownBy { outboxEventWriter.write("customer", "key", "CREATED", event) }
             .isInstanceOf(IllegalTransactionStateException::class.java)
-    }
-
-    @Test
-    fun `the relay and the cleaner do not exist`() {
-        assertThat(relay.ifAvailable).isNull()
-        assertThat(cleaner.ifAvailable).isNull()
     }
 
     private fun createCustomer(): UUID =

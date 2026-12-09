@@ -29,13 +29,10 @@ order-service:
   restaurant-approval-response-topic-name: restaurant-approval-response
   # Published by customer-service: keeps the local customers table up to date (ADR-0001).
   customer-topic-name: customer
-  # Every second, the outbox relays publish the payment and restaurant approval requests still waiting in the outbox tables.
-  outbox-scheduler-fixed-rate: 1000
-  outbox-scheduler-initial-delay: 1000
 
 spring:
   lifecycle:
-    # Upper bound for each shutdown phase (web server, Kafka listeners, schedulers). Below the 30s Kubernetes
+    # Upper bound for each shutdown phase (web server, Kafka listeners). Below the 30s Kubernetes
     # terminationGracePeriodSeconds, so the pod stops on its own before it is killed.
     timeout-per-shutdown-phase: 20s
   jpa:
@@ -79,17 +76,6 @@ kafka-config:
   schema-registry-url-key: schema.registry.url
   num-of-partitions: 3
   replication-factor: 3
-
-kafka-producer-config:
-  key-serializer-class: org.apache.kafka.common.serialization.StringSerializer
-  value-serializer-class: io.confluent.kafka.serializers.KafkaAvroSerializer
-  compression-type: none
-  acks: all
-  batch-size: 16384
-  batch-size-boost-factor: 100
-  linger-ms: 5
-  request-timeout-ms: 60000
-  retry-count: 5
 
 kafka-consumer-config:
   key-deserializer: org.apache.kafka.common.serialization.StringDeserializer

@@ -10,7 +10,6 @@ class OrderHealthEndpointsIT : HealthEndpointsIT(
     flywayLocations = "classpath:db/migration,classpath:db/test-stubs",
     extraArguments = listOf(
         "--kafka-consumer-config.auto-startup=false",
-        "--order-service.outbox-scheduler-initial-delay=3600000",
         "--spring.ai.openai.api-key=not-used",
     ),
 )

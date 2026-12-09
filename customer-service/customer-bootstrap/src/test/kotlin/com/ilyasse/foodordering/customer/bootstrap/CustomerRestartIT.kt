@@ -8,5 +8,4 @@ class CustomerRestartIT : RestartKeepsDataIT(
     schema = "customer",
     table = "customer.customers",
     insertSql = "INSERT INTO customer.customers(id, username, first_name, last_name) VALUES (?, 'restart_user', 'Restart', 'User')",
-    extraArguments = listOf("--customer-service.outbox-scheduler-initial-delay=3600000"),
 )

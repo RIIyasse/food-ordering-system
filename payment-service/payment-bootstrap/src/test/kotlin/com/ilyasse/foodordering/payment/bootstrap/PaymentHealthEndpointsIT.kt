@@ -8,6 +8,5 @@ class PaymentHealthEndpointsIT : HealthEndpointsIT(
     schema = "payment",
     extraArguments = listOf(
         "--kafka-consumer-config.auto-startup=false",
-        "--payment-service.outbox-scheduler-initial-delay=3600000",
     ),
 )

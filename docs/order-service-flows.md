@@ -2,13 +2,13 @@
 
 This is the **code map** of order-service: the words we use, where each kind of class lives, and how a request
 moves through the classes. Read it with [saga.md](saga.md), which is the **business** view: the order statuses,
-the scenarios and the outbox rows.
+the scenarios and the saga rows.
 
 - [Ubiquitous language](#ubiquitous-language)
 - [The saga at a glance](#the-saga-at-a-glance)
 - [Legs: where the code starts and ends](#legs-where-the-code-starts-and-ends)
 - [Leg A: create an order](#leg-a-create-an-order)
-- [Leg B: an outbox relay sends a request](#leg-b-an-outbox-relay-sends-a-request)
+- [Leg B: Debezium sends a request](#leg-b-debezium-sends-a-request)
 - [Leg C: a response moves the saga](#leg-c-a-response-moves-the-saga)
 - [Data shapes and mappers](#data-shapes-and-mappers)
 - [Naming rules](#naming-rules)
@@ -27,15 +27,13 @@ the scenarios and the outbox rows.
 | **Request** | What order-service **asks** a participant: a **payment request** (pay or refund) or a **restaurant approval request**. | domain event |
 | **Response** | What a participant **answers**: a **payment response** or a **restaurant approval response**. | |
 | **Domain event** | A fact about the Order: `OrderCreatedEvent`, `OrderPaidEvent`, `OrderCancellingEvent`. It stays inside order-service. A domain event **causes** a request, it is not the request. | request |
-| **Outbox** | A table of requests waiting to be sent, one per participant: the **payment outbox** and the **restaurant approval outbox**. | |
-| **Outbox message** | One row of an outbox: a request payload plus an outbox status and a saga status. | |
-| **Outbox status** | Was the message **sent** to Kafka? `STARTED → COMPLETED` or `FAILED`. | saga status |
-| **Saga status** | Where the **saga** is: `STARTED → PROCESSING → SUCCEEDED`, or `→ COMPENSATING → COMPENSATED`, or `FAILED`. | outbox status |
-| **Relay** | The job that reads the unsent outbox messages and publishes them. | "scheduler", which names the trigger, not the job |
-| **Cleaner** | The job that deletes the outbox messages of finished sagas, every midnight. | |
+| **Saga row** | The state of one saga step: one row of `payment_saga` or `restaurant_approval_saga`, with its saga status and the order status. | the order |
+| **Saga status** | Where the **saga** is: `STARTED → PROCESSING → SUCCEEDED`, or `→ COMPENSATING → COMPENSATED`, or `FAILED`. | order status |
+| **Outbox event** | One row of `outbox_event`: a request as its final Avro bytes, for Debezium to send. It is inserted and deleted in the same transaction, so the table stays empty. | saga row |
+| **Recorder** | The output port that writes a request to `outbox_event`: `PaymentRequestRecorder`, `RestaurantApprovalRequestRecorder`. | "publisher": no class of order-service sends to Kafka |
 
 The participant is always written in full, `Payment…` or `RestaurantApproval…`, like the topics
-(`payment-request`, `restaurant-approval-request`) and the tables (`payment_outbox`, `restaurant_approval_outbox`).
+(`payment-request`, `restaurant-approval-request`) and the tables (`payment_saga`, `restaurant_approval_saga`).
 
 ---
 
@@ -91,30 +89,32 @@ The second `CANCELLING → CANCELLED` arrow is the refund-failed case, which is
 
 ## Legs: where the code starts and ends
 
-One order is **not** one call stack. It is several short **legs**, and the outbox tables are the only link between
-them. Each leg:
+One order is **not** one call stack. It is several short **legs**, linked by the database and Kafka. In order-service,
+each leg:
 
-- **starts** on one of three triggers: `@RestController`, `@KafkaListener` or `@Scheduled`;
-- **ends** on one of two things: a **database commit** or a **Kafka send**.
+- **starts** on one of two triggers: `@RestController` or `@KafkaListener`;
+- **ends** with a **database commit**. The requests are events of `outbox_event`, committed with the order.
+
+Debezium, in Kafka Connect, sends the committed events to Kafka: that is leg B, outside the service.
 
 To list every leg of the service:
 
 ```bash
-grep -rn "@RestController\|@KafkaListener\|@Scheduled" order-service --include=*.kt
+grep -rn "@RestController\|@KafkaListener" order-service --include=*.kt
 ```
 
 The legs of one order:
 
 | # | Trigger | Entry class | What happens | Ends with |
 |---|---|---|---|---|
-| A | `POST /orders` | `OrderController` | order `PENDING` + payment request (pay) added to the payment outbox | commit |
-| B | `@Scheduled` | `PaymentOutboxRelay` | the payment request is sent | Kafka send |
+| A | `POST /orders` | `OrderController` | order `PENDING` + payment saga row `STARTED` + payment request (pay) event | commit |
+| B | commit, read from the WAL | Debezium (Kafka Connect) | the payment request is sent | Kafka send |
 | | | | *payment-service works* | |
-| C | `@KafkaListener` | `PaymentResponseKafkaListener` | order `PAID` + restaurant approval request added to its outbox | commit |
-| B | `@Scheduled` | `RestaurantApprovalOutboxRelay` | the restaurant approval request is sent | Kafka send |
+| C | `@KafkaListener` | `PaymentResponseKafkaListener` | order `PAID` + restaurant approval saga row + restaurant approval request event | commit |
+| B | commit, read from the WAL | Debezium (Kafka Connect) | the restaurant approval request is sent | Kafka send |
 | | | | *restaurant-service works* | |
-| C | `@KafkaListener` | `RestaurantApprovalResponseKafkaListener` | order `APPROVED`, or `CANCELLING` + refund request in the payment outbox | commit |
-| B | `@Scheduled` | `PaymentOutboxRelay` | the refund request is sent | Kafka send |
+| C | `@KafkaListener` | `RestaurantApprovalResponseKafkaListener` | order `APPROVED`, or `CANCELLING` + refund request event | commit |
+| B | commit, read from the WAL | Debezium (Kafka Connect) | the refund request is sent | Kafka send |
 | | | | *payment-service works* | |
 | C | `@KafkaListener` | `PaymentResponseKafkaListener` | order `CANCELLED` | commit |
 
@@ -134,7 +134,7 @@ sequenceDiagram
     box application
         participant Svc as CreateOrderService
         participant Tx as CreateOrderTransaction
-        participant Out as PaymentOutbox
+        participant Store as PaymentSagaStore
     end
     box domain
         participant Dom as OrderDomainService
@@ -142,20 +142,23 @@ sequenceDiagram
     box output adapters
         participant AI as AIOrderNoteInterpreter
         participant Repo as OrderRepositoryImpl
+        participant Rec as PaymentRequestCdcRecorder
     end
 
     Ctrl->>Svc: createOrder(CreateOrderCommand)
     Svc->>AI: interpret(orderNotes)
     AI-->>Svc: OrderPreferences (or null on failure)
     Note over Tx: @Transactional starts
-    Svc->>Tx: persistOrderAndOutbox(command, preferences)
+    Svc->>Tx: persistOrderAndStartSaga(command, preferences)
     Tx->>Tx: check customer and restaurant exist<br/>CreateOrderCommand.toDomain() → Order
     Tx->>Dom: validateAndInitiateOrder(Order, Restaurant)
     Dom-->>Tx: OrderCreatedEvent (Order PENDING)
     Tx->>Repo: save(Order) → OrderEntity
-    Tx->>Out: addRequest(OrderCreatedEvent.toPaymentRequest())
-    Note over Out: PaymentRequestPayload → JSON<br/>PaymentOutboxMessage (saga STARTED, outbox STARTED)
-    Note over Tx: COMMIT: order and request saved together
+    Tx->>Store: start(sagaId, PENDING, OrderCreatedEvent.toPaymentRequest())
+    Store->>Store: save PaymentSaga (saga STARTED)
+    Store->>Rec: record(sagaId, PaymentRequestPayload)
+    Note over Rec: PaymentRequestPayload.toAvro(sagaId) → Avro bytes<br/>INSERT and DELETE in outbox_event
+    Note over Tx: COMMIT: order, saga row and request saved together
     Svc-->>Ctrl: CreateOrderResponse (tracking id, PENDING)
 ```
 
@@ -167,45 +170,20 @@ is written.
 
 ---
 
-## Leg B: an outbox relay sends a request
+## Leg B: Debezium sends a request
 
-The two relays have the same shape. Here is the payment one. The restaurant approval relay is the same with
-`RestaurantApproval…` names and only picks up rows in saga status `PROCESSING`.
+No class of order-service runs here. Debezium reads the insert into `outbox_event` from PostgreSQL's WAL after the
+commit, and its Outbox Event Router turns the row into a Kafka message ([outbox-cdc.md](outbox-cdc.md)):
 
-```mermaid
-sequenceDiagram
-    autonumber
-    box application
-        participant Relay as PaymentOutboxRelay
-        participant Out as PaymentOutbox
-    end
-    box messaging adapter
-        participant Pub as PaymentRequestKafkaPublisher
-    end
-    participant K as Kafka
+| Column of `outbox_event` | Kafka message |
+|---|---|
+| `aggregatetype` | the topic: `payment-request` or `restaurant-approval-request` |
+| `aggregateid` | the key: the saga id |
+| `payload` | the value, already in the Confluent Avro format |
+| `type` | the `eventType` header: `PENDING`, `CANCELLED` (refund) or `PAID` |
 
-    Note over Relay: @Scheduled, every 10 s
-    Relay->>Out: findByOutboxStatusAndSagaStatus(STARTED, STARTED | COMPENSATING)
-    Out-->>Relay: list of PaymentOutboxMessage
-    loop each message
-        Relay->>Pub: publish(message, callback)
-        Pub->>Pub: OutboxPayloadSerializer.deserialize → PaymentRequestPayload<br/>PaymentRequestPayload.toAvro(sagaId) → PaymentRequestAvroModel
-        Pub->>K: send(payment-request, key = sagaId)
-        K-->>Pub: ack or error
-        Pub->>Relay: callback(message, COMPLETED | FAILED)
-        Relay->>Out: save(message with new outbox status)
-    end
-```
-
-The saga status selects **which** requests a relay sends:
-
-| Relay | Saga statuses picked up | Request |
-|---|---|---|
-| `PaymentOutboxRelay` | `STARTED` | pay |
-| `PaymentOutboxRelay` | `COMPENSATING` | refund (same row, payload replaced) |
-| `RestaurantApprovalOutboxRelay` | `PROCESSING` | restaurant approval |
-
-If anything throws before the send, the row stays `STARTED` and the next run sends it again.
+A rolled-back transaction leaves no event. If Kafka or Kafka Connect is down, the events wait in the WAL, kept by the
+replication slot, and are sent once they are back.
 
 ---
 
@@ -222,8 +200,8 @@ sequenceDiagram
     end
     box application
         participant Step as PaymentSagaStep
-        participant POut as PaymentOutbox
-        participant ROut as RestaurantApprovalOutbox
+        participant PStore as PaymentSagaStore
+        participant RStore as RestaurantApprovalSagaStore
     end
     box domain
         participant Dom as OrderDomainService
@@ -236,30 +214,31 @@ sequenceDiagram
     L->>L: toPaymentResponse() → PaymentResponse
     L->>Step: paymentCompleted(PaymentResponse)
     Note over Step: @Transactional starts, then process()
-    Step->>POut: findBySagaIdAndSagaStatus(sagaId, STARTED)
-    alt no row: already handled
-        POut-->>Step: null
+    Step->>PStore: find(sagaId, STARTED)
+    alt no row in STARTED: already handled
+        PStore-->>Step: null
         Note over Step: log and return (idempotent)
     else row found
         Step->>Repo: findById(orderId) → Order
         Step->>Dom: payOrder(Order)
         Dom-->>Step: OrderPaidEvent (Order PAID)
         Step->>Repo: save(Order)
-        Step->>POut: save(row.updatedWith(order, PROCESSING))
-        Step->>ROut: addRequest(OrderPaidEvent.toRestaurantApprovalRequest())
-        Note over Step: COMMIT: order and both rows saved together
+        Step->>PStore: move(paymentSaga, order, PROCESSING)
+        Step->>RStore: start(sagaId, PAID, PROCESSING, OrderPaidEvent.toRestaurantApprovalRequest())
+        Note over RStore: new RestaurantApprovalSaga row<br/>approval request event in outbox_event
+        Note over Step: COMMIT: order, both saga rows and the request saved together
     end
 ```
 
-Every response follows the same route: **listener → use case method → step method → domain → outboxes**.
+Every response follows the same route: **listener → use case method → step method → domain → saga stores**.
 
-| Response (Avro status) | Use case method | Step method | Order | Outbox effect |
+| Response (Avro status) | Use case method | Step method | Order | Saga rows and events |
 |---|---|---|---|---|
 | payment `COMPLETED` | `HandlePaymentResponseUseCase.paymentCompleted` | `PaymentSagaStep.process` | `PENDING → PAID` | payment row `PROCESSING`; new restaurant approval request |
 | payment `FAILED` | `HandlePaymentResponseUseCase.paymentFailed` | `PaymentSagaStep.compensate` | `PENDING → CANCELLED` (or `CANCELLING → CANCELLED`) | payment row `FAILED` (approval row `FAILED` too, if any) |
 | payment `CANCELLED` (refunded) | `HandlePaymentResponseUseCase.paymentRefunded` | `PaymentSagaStep.compensate` | `CANCELLING → CANCELLED` | both rows `COMPENSATED` |
 | approval `APPROVED` | `HandleRestaurantApprovalResponseUseCase.orderApproved` | `RestaurantApprovalSagaStep.process` | `PAID → APPROVED` | both rows `SUCCEEDED` |
-| approval `REJECTED` | `HandleRestaurantApprovalResponseUseCase.orderRejected` | `RestaurantApprovalSagaStep.compensate` | `PAID → CANCELLING` | approval row `COMPENSATING`; payment row `COMPENSATING` with the refund request, outbox `STARTED` again |
+| approval `REJECTED` | `HandleRestaurantApprovalResponseUseCase.orderRejected` | `RestaurantApprovalSagaStep.compensate` | `PAID → CANCELLING` | both rows `COMPENSATING`; new refund request event |
 
 `@Transactional` is on the use case methods, not on `process` and `compensate`. Those two are called from inside the
 same class, where Spring's transaction proxy does not run.
@@ -274,18 +253,17 @@ side of it.
 | Shape | Examples | Lives in | Never seen in |
 |---|---|---|---|
 | Avro model (Kafka wire format) | `PaymentRequestAvroModel`, `PaymentResponseAvroModel`, `RestaurantApproval…AvroModel` | messaging adapter | application, domain |
-| JPA entity (table format) | `OrderEntity`, `PaymentOutboxEntity`, `RestaurantApprovalOutboxEntity` | persistence adapter | application, domain |
+| JPA entity (table format) | `OrderEntity`, `PaymentSagaEntity`, `RestaurantApprovalSagaEntity` | persistence adapter | application, domain |
 | Command, query, response | `CreateOrderCommand`, `PaymentResponse`, `RestaurantApprovalResponse` | application (ports) | domain |
-| Request payload, outbox message | `PaymentRequestPayload`, `PaymentOutboxMessage`, `RestaurantApprovalRequestPayload` | application (outbox) | domain |
+| Request payload, saga row | `PaymentRequestPayload`, `RestaurantApprovalRequestPayload`, `PaymentSaga`, `RestaurantApprovalSaga` | application (outbox, saga) | domain |
 | Aggregate, domain event | `Order`, `OrderPaidEvent` | domain | |
 
 | Mapper | Boundary | Converts |
 |---|---|---|
 | `AvroMapper.kt` | Avro ↔ application | `PaymentRequestPayload.toAvro()`, `PaymentResponseAvroModel.toPaymentResponse()`, … |
-| `*DataAccessMapper` | JPA entity ↔ application or domain | `toEntity()`, `toMessage()`, … |
+| `*DataAccessMapper` | JPA entity ↔ application or domain | `toEntity()`, `toPaymentSaga()`, … |
 | `PaymentRequestMapper.kt`, `RestaurantApprovalRequestMapper.kt` | domain event → request | `OrderCreatedEvent.toPaymentRequest()`, `OrderCancellingEvent.toRefundRequest()`, `OrderPaidEvent.toRestaurantApprovalRequest()` |
 | `CreateOrderMapper.kt` | command → domain | `CreateOrderCommand.toDomain()` |
-| `OutboxPayloadSerializer` | request payload ↔ JSON in the outbox | `serialize()`, `deserialize()` |
 | `SagaStatusMapper.kt` | order status → saga status | `OrderStatus.toSagaStatus()` |
 
 ---
@@ -297,12 +275,11 @@ side of it.
 | `*UseCase` | input port: something the application can do | application |
 | `*Service` | implements a `*UseCase` | application |
 | `*SagaStep` | one saga exchange, with `process` and `compensate`; implements the use case of its responses | application |
-| `*Outbox` | adds, finds and saves the requests of one outbox | application |
-| `*OutboxRelay` / `*OutboxCleaner` | sends the unsent requests / deletes the finished ones | application |
-| `*Repository` / `*Publisher` | output port | application |
+| `*SagaStore` | keeps the row of one saga step and writes its requests | application |
+| `*Repository` / `*Recorder` | output port | application |
 | `*Request…` / `*Response` / `*Payload` | data exchanged with a participant | application |
 | `*Event` | a fact about the Order | domain |
-| `*KafkaListener` / `*KafkaPublisher` / `*RepositoryImpl` | adapter implementing a port | adapters |
+| `*KafkaListener` / `*CdcRecorder` / `*RepositoryImpl` | adapter implementing a port | adapters |
 | `*AvroModel` / `*Entity` | wire or table format | adapters only |
 | `*Mapper` | converts across exactly one boundary | outer side of that boundary |
 | ~~`Helper`~~, ~~`Handler`~~ | not used: these words name no responsibility | |
@@ -323,19 +300,19 @@ order-service/
 │   │   ├── trackorder/                TrackOrderUseCase, TrackOrderService
 │   │   └── synccustomer/              HandleCustomerEventUseCase, HandleCustomerEventService (ADR-0001)
 │   ├── saga/
-│   │   ├── payment/                   HandlePaymentResponseUseCase, PaymentSagaStep, dto/PaymentResponse
-│   │   ├── restaurantapproval/        HandleRestaurantApprovalResponseUseCase, RestaurantApprovalSagaStep, dto/…
+│   │   ├── payment/                   HandlePaymentResponseUseCase, PaymentSagaStep, PaymentSagaStore,
+│   │   │                              PaymentSaga, dto/PaymentResponse
+│   │   ├── restaurantapproval/        same shape, RestaurantApproval… names
 │   │   └── SagaStatusMapper.kt
 │   ├── outbox/
-│   │   ├── OutboxPayloadSerializer.kt
-│   │   ├── payment/                   PaymentOutbox, PaymentOutboxMessage, PaymentRequestPayload,
-│   │   │                              PaymentOutboxRelay, PaymentOutboxCleaner, PaymentRequestMapper.kt
-│   │   └── restaurantapproval/        same shape, RestaurantApproval… names
-│   └── port/output/                   persistence/ (…Repository), messaging/ (…Publisher), ai/
+│   │   ├── payment/                   PaymentRequestPayload, PaymentRequestMapper.kt
+│   │   └── restaurantapproval/        RestaurantApprovalRequestPayload, RestaurantApprovalRequestMapper.kt
+│   └── port/output/                   persistence/ (…Repository), messaging/ (…Recorder), ai/
 └── adapters/
     ├── order-adapter-rest/            OrderController
-    ├── order-adapter-messaging/       listener/kafka/…KafkaListener (incl. CustomerKafkaListener), publisher/kafka/…KafkaPublisher, mapper/AvroMapper.kt
-    ├── order-adapter-persistence/     order/, customer/, restaurant/, outbox/payment/, outbox/restaurantapproval/
+    ├── order-adapter-messaging/       listener/kafka/…KafkaListener (incl. CustomerKafkaListener), publisher/cdc/…CdcRecorder,
+    │                                  config/OrderOutboxEventConfig (the schemas), mapper/AvroMapper.kt
+    ├── order-adapter-persistence/     order/, customer/, restaurant/, saga/payment/, saga/restaurantapproval/
     └── order-adapter-ai/              AIOrderNoteInterpreter
 ```
 

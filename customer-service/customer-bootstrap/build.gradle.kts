@@ -13,7 +13,7 @@ dependencies {
     implementation(projects.customerService.adapters.customerAdapterRest)
     implementation(projects.customerService.adapters.customerAdapterPersistence)
     implementation(projects.customerService.adapters.customerAdapterMessaging)
-    implementation("com.ilyasse.foodordering:kafka-config-data") // KafkaConfigData, KafkaProducerConfigData
+    implementation("com.ilyasse.foodordering:kafka-config-data") // KafkaConfigData (the Schema Registry)
     implementation(libs.springBootStarterWeb)        // REST controllers (Spring MVC, embedded Tomcat, Jackson)
     implementation(libs.springBootStarterDataJpa)    // @EnableJpaRepositories, @EntityScan, Hibernate, HikariCP
     implementation(libs.kotlinReflect)               // required by Spring for Kotlin classes (constructor binding, ...)
@@ -27,7 +27,7 @@ dependencies {
     testImplementation(libs.testcontainersPostgresql)     // the PostgreSQL the integration tests run against
     testImplementation(libs.testcontainersJunitJupiter)   // starts and stops the container with the test class
     testImplementation(projects.common.commonTest)        // RestartKeepsDataIT, OutboxCdcPlatform
-    testImplementation("com.ilyasse.foodordering:outbox") // OutboxStatus of the outbox rows, OutboxEventWriter
+    testImplementation("com.ilyasse.foodordering:outbox") // OutboxEventWriter
     testImplementation("com.ilyasse.foodordering:kafka-model") // CustomerAvroModel, the value of the customer events
     testImplementation(libs.springKafka)                  // the Kafka consumer of CustomerCdcDeliveryIT
     testImplementation(libs.kafkaAvroSerializer)          // reads the events back (KafkaAvroDeserializer)

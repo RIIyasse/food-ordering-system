@@ -12,8 +12,8 @@ private const val UNIQUE_VIOLATION_SQL_STATE = "23505"
 /**
  * Handles a [DataAccessException] thrown while a saga response is processed.
  *
- * A message delivered twice and processed concurrently makes the losing transaction fail on the outbox unique
- * index (type, saga_id, saga_status) or on the outbox `@Version`. The other transaction already handled the message, so it is logged
+ * A message delivered twice and processed concurrently makes the losing transaction fail on a unique index (the outbox
+ * tables' (type, saga_id, saga_status), or the saga tables' (type, saga_id)) or on a `@Version`. The other transaction already handled the message, so it is logged
  * and skipped.
  *
  * Only these two failures are skipped. Spring translates every constraint violation (NOT NULL, foreign key, ...)

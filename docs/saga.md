@@ -21,25 +21,27 @@ Each step is a `SagaStep` in `order-application/.../saga/`:
 
 | Step | `process` (happy path) | `compensate` (failure) |
 |---|---|---|
-| `PaymentSagaStep` | payment completed: `PENDING → PAID`, writes the approval request to the outbox | payment failed or refunded: `→ CANCELLED` |
-| `RestaurantApprovalSagaStep` | restaurant approved: `PAID → APPROVED` | restaurant rejected: `PAID → CANCELLING`, writes the refund request to the outbox |
+| `PaymentSagaStep` | payment completed: `PENDING → PAID`, sends the approval request | payment failed or refunded: `→ CANCELLED` |
+| `RestaurantApprovalSagaStep` | restaurant approved: `PAID → APPROVED` | restaurant rejected: `PAID → CANCELLING`, sends the refund request |
 
-Each saga step saves the order **and** the outbox rows in one transaction, so a request exists only if the order
-change was committed. `PaymentOutboxRelay` and `RestaurantApprovalOutboxRelay` then send the rows in `STARTED` outbox
-status, and the outbox cleaners (`PaymentOutboxCleaner`, `RestaurantApprovalOutboxCleaner`) delete them at midnight once the saga is over.
+Each saga step saves the order, the saga state **and** its requests in one transaction, so a request exists only if
+the order change was committed. A request is an event of the `outbox_event` table, which Debezium sends to Kafka after
+the commit ([docs/outbox-cdc.md](outbox-cdc.md)). payment-service and restaurant-service send their answers the same
+way.
 
-Each saga has at most one row per outbox table (the unique index is on `type, saga_id, saga_status`). Its saga status
-moves with the saga:
+The saga state is one row per step: `payment_saga` and `restaurant_approval_saga` (`PaymentSagaStore`,
+`RestaurantApprovalSagaStore`). The unique index is on `type, saga_id`, and a `version` column rejects an update made
+from a stale copy. Its saga status moves with the saga:
 
-| Step | `payment_outbox` row | `restaurant_approval_outbox` row |
-|---|---|---|
-| Order created | new, `STARTED` | |
-| Payment completed | `PROCESSING` | new, `PROCESSING` |
-| Payment failed | `FAILED` | |
-| Restaurant approved | `SUCCEEDED` | `SUCCEEDED` |
-| Restaurant rejected | `COMPENSATING`, payload replaced by the refund request, outbox status back to `STARTED` | `COMPENSATING` |
-| Payment refunded | `COMPENSATED` | `COMPENSATED` |
-| Refund failed (scenario 4) | `FAILED` | `FAILED` |
+| Step | `payment_saga` row | `restaurant_approval_saga` row | Events written |
+|---|---|---|---|
+| Order created | new, `STARTED` | | payment request (`PENDING`) |
+| Payment completed | `PROCESSING` | new, `PROCESSING` | approval request (`PAID`) |
+| Payment failed | `FAILED` | | |
+| Restaurant approved | `SUCCEEDED` | `SUCCEEDED` | |
+| Restaurant rejected | `COMPENSATING` | `COMPENSATING` | refund request (`CANCELLED`) |
+| Payment refunded | `COMPENSATED` | `COMPENSATED` | |
+| Refund failed (scenario 4) | `FAILED` | `FAILED` | |
 
 A saga step first looks up its row in the status it expects. If there is none, the response was already handled
 and the step does nothing, which makes the steps idempotent.
@@ -104,13 +106,13 @@ sequenceDiagram
    **`PENDING`**.
 2. **`OrderCreatedEvent`:** order-service asks payment-service to take the price (`payment-request`, status
    `PENDING`). payment-service takes the price from the customer's credit, saves the payment as `COMPLETED` and writes
-   the answer to its outbox.
-3. **`PaymentCompletedEvent`:** payment-service's outbox scheduler publishes the answer (`payment-response`, status
+   the answer to its `outbox_event`.
+3. **`PaymentCompletedEvent`:** Debezium sends the answer (`payment-response`, status
    `COMPLETED`). `PaymentSagaStep.process` marks the order **`PAID`**.
-4. **`OrderPaidEvent`:** the approval request is saved to the outbox with the order, and `RestaurantApprovalOutboxRelay` asks restaurant-service to approve it
+4. **`OrderPaidEvent`:** the approval request is saved to `outbox_event` with the order, and Debezium sends it to restaurant-service
    (`restaurant-approval-request`). restaurant-service checks that the restaurant is active and every product is
-   available, saves the approval and writes the answer to its outbox.
-5. **`OrderApprovedEvent`:** restaurant-service's outbox scheduler publishes the answer
+   available, saves the approval and writes the answer to its `outbox_event`.
+5. **`OrderApprovedEvent`:** Debezium sends the answer
    (`restaurant-approval-response`, status `APPROVED`). `RestaurantApprovalSagaStep.process` marks the order **`APPROVED`**.
    It's the last step, so nothing more is sent.
 
@@ -140,7 +142,7 @@ sequenceDiagram
 1. **Customer → order-service:** the order is saved as **`PENDING`**, the same as in scenario 1.
 2. **`OrderCreatedEvent`:** order-service asks payment-service to take the price. payment-service finds the credit
    too low: it saves the payment as `FAILED` for the record, leaves the credit unchanged and writes the answer, with
-   its failure messages, to its outbox.
+   its failure messages, to its `outbox_event`.
 3. **`PaymentFailedEvent`:** the answer arrives on `payment-response` with the status `FAILED`, and
    `PaymentSagaStep.paymentFailed` runs. `PaymentSagaStep.compensate` marks the order **`CANCELLED`** and
    stores the failure messages. No money was taken, so the saga ends.
@@ -185,11 +187,11 @@ Steps 1 to 4 are the same as in scenario 1: the order ends up **`PAID`** and is 
 5. **`OrderRejectedEvent`:** restaurant-service finds a problem, saves the approval as `REJECTED` and answers with
    its failure messages (`restaurant-approval-response`, status `REJECTED`). `RestaurantApprovalSagaStep.compensate` marks the
    order **`CANCELLING`**. It isn't cancelled yet, because the customer has already paid.
-6. **`OrderCancellingEvent`:** the refund request is saved to the outbox with the order, and `PaymentOutboxRelay`
-   asks payment-service for a refund.
+6. **`OrderCancellingEvent`:** the refund request is saved to `outbox_event` with the order, as a new event, and
+   Debezium sends it to payment-service.
    It uses the **same topic** as the payment, `payment-request`, with the status `CANCELLED`. payment-service finds
    the payment by order id, adds the price back to the customer's credit (a `CREDIT` history entry), saves the
-   payment as `CANCELLED` and writes the answer to its outbox.
+   payment as `CANCELLED` and writes the answer to its `outbox_event`.
 7. **`PaymentRefundedEvent`:** the answer arrives on `payment-response` with the status `CANCELLED`, and
    `PaymentSagaStep.paymentRefunded` runs. `PaymentSagaStep.compensate` marks the order **`CANCELLED`**. The
    saga ends, and the customer has their money back.
@@ -229,8 +231,9 @@ answer. The order then stays **`CANCELLING`** forever.
 
 ## Technical failures (not handled yet)
 
-- **The same message arrives twice:** handled. Each step looks up its outbox row in the saga status it expects and
-  ignores the answer if the row has already moved on.
-- **Kafka is down after the commit:** handled. The requests are in the outbox and the schedulers keep sending the
-  `STARTED` rows until they succeed.
+- **The same message arrives twice:** handled. Each step looks up its saga row in the saga status it expects and
+  ignores the answer if the row has already moved on. Two copies at the same time: the loser fails on the unique index
+  or the version, and the Kafka listener skips it.
+- **Kafka is down after the commit:** handled. The events are in PostgreSQL's WAL, and Debezium sends them once Kafka
+  is back, from the position its replication slot keeps.
 - **No answer ever comes:** there is no timeout for orders that stay `PENDING`, `PAID` or `CANCELLING`.

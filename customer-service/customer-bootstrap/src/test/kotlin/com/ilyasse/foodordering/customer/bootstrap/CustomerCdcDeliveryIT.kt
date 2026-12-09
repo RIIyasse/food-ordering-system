@@ -4,8 +4,6 @@ import com.ilyasse.foodordering.common.domain.result.Result
 import com.ilyasse.foodordering.common.test.OutboxCdcPlatform
 import com.ilyasse.foodordering.customer.application.outbox.CustomerEventPayload
 import com.ilyasse.foodordering.customer.application.outbox.CustomerEventType
-import com.ilyasse.foodordering.customer.application.outbox.CustomerOutbox
-import com.ilyasse.foodordering.customer.application.outbox.CustomerOutboxRelay
 import com.ilyasse.foodordering.customer.application.port.output.messaging.CustomerEventRecorder
 import com.ilyasse.foodordering.customer.application.usecase.createcustomer.CreateCustomerUseCase
 import com.ilyasse.foodordering.customer.application.usecase.createcustomer.dto.CreateCustomerCommand
@@ -22,6 +20,7 @@ import org.apache.kafka.clients.consumer.KafkaConsumer
 import org.apache.kafka.common.TopicPartition
 import org.apache.kafka.common.serialization.ByteArrayDeserializer
 import org.apache.kafka.common.serialization.StringDeserializer
+import org.apache.kafka.common.utils.Utils
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -44,12 +43,10 @@ import java.util.concurrent.TimeUnit.SECONDS
 
 /**
  * The customer events from the use cases to the customer topic, through Debezium and the connector the cluster runs
- * (ADR-0004). Runs with `cdc-drain`, where the relay exists too, to compare what the two send.
+ * (ADR-0004).
  */
 @SpringBootTest(
     properties = [
-        "outbox.publisher=cdc-drain",
-        "customer-service.outbox-scheduler-initial-delay=3600000", // the test runs the relay itself
         "spring.jpa.show-sql=false",
     ]
 )
@@ -68,13 +65,7 @@ class CustomerCdcDeliveryIT {
     private lateinit var deleteCustomerUseCase: DeleteCustomerUseCase
 
     @Autowired
-    private lateinit var cdcRecorder: CustomerEventRecorder // the @Primary one
-
-    @Autowired
-    private lateinit var customerOutbox: CustomerOutbox
-
-    @Autowired
-    private lateinit var customerOutboxRelay: CustomerOutboxRelay
+    private lateinit var customerEventRecorder: CustomerEventRecorder
 
     @Autowired
     private lateinit var transactionTemplate: TransactionTemplate
@@ -126,7 +117,7 @@ class CustomerCdcDeliveryIT {
     }
 
     @Test
-    fun `Debezium and the relay send the same key, partition, schema id and payload`() {
+    fun `an event reaches the partition of its key, with the value the consumers read`() {
         val payload = CustomerEventPayload(
             customerId = UUID.randomUUID(),
             username = "user_é",
@@ -137,17 +128,17 @@ class CustomerCdcDeliveryIT {
             version = 7,
         )
 
-        customerOutbox.record(payload)
-        customerOutboxRelay.processOutboxMessage()
-        val fromRelay = poll { it.isNotEmpty() }.single()
-        transactionTemplate.executeWithoutResult { cdcRecorder.record(payload) }
-        val fromDebezium = poll { it.isNotEmpty() }.single()
+        transactionTemplate.executeWithoutResult { customerEventRecorder.record(payload) }
+        val record = poll { it.isNotEmpty() }.single()
 
-        assertThat(fromDebezium.header("eventType")).isEqualTo("UPDATED") // only Debezium adds it
-        assertThat(fromRelay.headers().lastHeader("eventType")).isNull()
-        assertThat(fromDebezium.key()).isEqualTo(fromRelay.key())
-        assertThat(fromDebezium.partition()).isEqualTo(fromRelay.partition())
-        assertThat(fromDebezium.value()).isEqualTo(fromRelay.value()) // the schema id is its first bytes
+        assertThat(record.key()).isEqualTo(payload.customerId.toString())
+        assertThat(record.header("eventType")).isEqualTo("UPDATED")
+        // The partition a Kafka producer chooses for the key: all the events of a customer stay in order.
+        assertThat(record.partition()).isEqualTo(Utils.toPositive(Utils.murmur2(record.key().toByteArray())) % PARTITIONS)
+        val event = deserialize(listOf(record)).single()
+        assertThat(event.id).isEqualTo(payload.customerId)
+        assertThat(event.username).isEqualTo("user_é")
+        assertThat(event.version).isEqualTo(7L)
     }
 
     @Test

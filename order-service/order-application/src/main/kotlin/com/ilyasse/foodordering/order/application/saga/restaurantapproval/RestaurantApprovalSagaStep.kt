@@ -1,13 +1,10 @@
 package com.ilyasse.foodordering.order.application.saga.restaurantapproval
 
 import com.ilyasse.foodordering.common.domain.valueobject.OrderId
-import com.ilyasse.foodordering.order.application.outbox.payment.PaymentOutbox
-import com.ilyasse.foodordering.order.application.outbox.payment.PaymentOutboxMessage
 import com.ilyasse.foodordering.order.application.outbox.payment.toRefundRequest
-import com.ilyasse.foodordering.order.application.outbox.payment.updatedWith
-import com.ilyasse.foodordering.order.application.outbox.restaurantapproval.RestaurantApprovalOutbox
-import com.ilyasse.foodordering.order.application.outbox.restaurantapproval.updatedWith
 import com.ilyasse.foodordering.order.application.port.output.persistence.OrderRepository
+import com.ilyasse.foodordering.order.application.saga.payment.PaymentSaga
+import com.ilyasse.foodordering.order.application.saga.payment.PaymentSagaStore
 import com.ilyasse.foodordering.order.application.saga.restaurantapproval.dto.RestaurantApprovalResponse
 import com.ilyasse.foodordering.order.application.saga.toSagaStatus
 import com.ilyasse.foodordering.order.domain.OrderDomainService
@@ -26,20 +23,20 @@ import java.util.UUID
  * Restaurant approval step of the order saga (see docs/saga.md).
  *
  * - [process]: the restaurant approved, PAID -> APPROVED. The saga ends there.
- * - [compensate]: the restaurant rejected, PAID -> CANCELLING. Turns the saga's payment outbox row into the refund
- *   request; [com.ilyasse.foodordering.order.application.saga.payment.PaymentSagaStep.compensate] ends the order
- *   once the refund is done.
+ * - [compensate]: the restaurant rejected, PAID -> CANCELLING. Sends the refund request;
+ *   [com.ilyasse.foodordering.order.application.saga.payment.PaymentSagaStep.compensate] ends the order once the
+ *   refund is done.
  *
  * The [HandleRestaurantApprovalResponseUseCase] methods are the entry points: they open the transaction, so the
- * order and the outbox rows are saved together. Each step first looks up the saga's approval outbox row in
+ * order, the saga state and the requests are saved together. Each step first looks up the saga's approval step in
  * PROCESSING: if there is none, the response was already handled and the step does nothing.
  */
 @Component
 class RestaurantApprovalSagaStep(
     private val orderDomainService: OrderDomainService,
     private val orderRepository: OrderRepository,
-    private val paymentOutbox: PaymentOutbox,
-    private val restaurantApprovalOutbox: RestaurantApprovalOutbox,
+    private val paymentSagaStore: PaymentSagaStore,
+    private val restaurantApprovalSagaStore: RestaurantApprovalSagaStore,
 ) : SagaStep<RestaurantApprovalResponse>, HandleRestaurantApprovalResponseUseCase {
 
     private val logger: Logger = LoggerFactory.getLogger(javaClass)
@@ -56,9 +53,9 @@ class RestaurantApprovalSagaStep(
 
     override fun process(data: RestaurantApprovalResponse) {
         val sagaId = UUID.fromString(data.sagaId)
-        val approvalOutboxMessage = restaurantApprovalOutbox.findBySagaIdAndSagaStatus(sagaId, SagaStatus.PROCESSING)
+        val approvalStep = restaurantApprovalSagaStore.find(sagaId, SagaStatus.PROCESSING)
 
-        if (approvalOutboxMessage == null) {
+        if (approvalStep == null) {
             logAlreadyProcessed(data)
             return
         }
@@ -69,16 +66,16 @@ class RestaurantApprovalSagaStep(
         orderRepository.save(order)
 
         val sagaStatus = order.orderStatus.toSagaStatus() // APPROVED -> SUCCEEDED
-        restaurantApprovalOutbox.save(approvalOutboxMessage.updatedWith(order, sagaStatus))
-        paymentOutbox.save(findPaymentOutboxMessage(sagaId).updatedWith(order, sagaStatus))
+        restaurantApprovalSagaStore.move(approvalStep, order, sagaStatus)
+        paymentSagaStore.move(findPaymentStep(sagaId), order, sagaStatus)
         logger.info("Order with id: {} is approved", data.orderId)
     }
 
     override fun compensate(data: RestaurantApprovalResponse) {
         val sagaId = UUID.fromString(data.sagaId)
-        val approvalOutboxMessage = restaurantApprovalOutbox.findBySagaIdAndSagaStatus(sagaId, SagaStatus.PROCESSING)
+        val approvalStep = restaurantApprovalSagaStore.find(sagaId, SagaStatus.PROCESSING)
 
-        if (approvalOutboxMessage == null) {
+        if (approvalStep == null) {
             logAlreadyProcessed(data)
             return
         }
@@ -89,21 +86,16 @@ class RestaurantApprovalSagaStep(
         orderRepository.save(order)
 
         val sagaStatus = order.orderStatus.toSagaStatus() // CANCELLING -> COMPENSATING
-        restaurantApprovalOutbox.save(approvalOutboxMessage.updatedWith(order, sagaStatus))
-        // The payment row is reused for the refund request: the unique index on (type, saga_id, saga_status)
-        // allows a single row per status, so a second payment row could never reach a final status with it.
-        paymentOutbox.replaceRequest(
-            findPaymentOutboxMessage(sagaId).updatedWith(order, sagaStatus),
-            orderCancellingEvent.toRefundRequest(),
-        )
-        logger.info("Order with id: {} is cancelling, refund request added to the outbox, failure messages: {}",
+        restaurantApprovalSagaStore.move(approvalStep, order, sagaStatus)
+        paymentSagaStore.moveAndRequest(findPaymentStep(sagaId), order, sagaStatus, orderCancellingEvent.toRefundRequest())
+        logger.info("Order with id: {} is cancelling, refund requested, failure messages: {}",
             data.orderId, data.failureMessages.joinToString(","))
     }
 
-    /** After the payment step, the saga's payment row is in PROCESSING. */
-    private fun findPaymentOutboxMessage(sagaId: UUID): PaymentOutboxMessage =
-        paymentOutbox.findBySagaIdAndSagaStatus(sagaId, SagaStatus.PROCESSING)
-            ?: throw OrderDomainException("Payment outbox message for saga id $sagaId is not in PROCESSING status")
+    /** After the payment step, the saga's payment step is in PROCESSING. */
+    private fun findPaymentStep(sagaId: UUID): PaymentSaga =
+        paymentSagaStore.find(sagaId, SagaStatus.PROCESSING)
+            ?: throw OrderDomainException("Payment step of saga id $sagaId is not in PROCESSING status")
 
     private fun logAlreadyProcessed(data: RestaurantApprovalResponse) {
         logger.info("Approval response with saga id: {} and status {} is already processed", data.sagaId, data.orderApprovalStatus)

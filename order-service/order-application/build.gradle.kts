@@ -10,16 +10,13 @@ dependencies {
     implementation(projects.orderService.orderDomain)
     implementation(projects.common.commonDomain)
     implementation("com.ilyasse.foodordering:saga")   // SagaStep, ORDER_SAGA_NAME
-    implementation("com.ilyasse.foodordering:outbox") // OutboxStatus, OutboxScheduler
     implementation(libs.springBootStarterValidation) // Jakarta Bean Validation (@Valid, @NotNull, ...) with Hibernate Validator
     implementation(libs.springTx)                    // @Transactional
-    implementation(libs.springBootStarterJackson)    // JsonMapper to serialize outbox payloads
     testImplementation(kotlin("test"))
     testImplementation(libs.junitJupiterParams)      // @ParameterizedTest
     testImplementation(libs.mockitoCore)             // mock(), when(), verify()
     testImplementation(libs.mockitoJunitJupiter)     // @ExtendWith(MockitoExtension::class), @Mock
     testImplementation(libs.mockitoKotlin)           // whenever(), any<T>(), mock<T>() Kotlin-friendly API
-    testImplementation(libs.jacksonModuleKotlin)     // reads the outbox payloads back, as the messaging adapter does
     mockitoAgent(platform(libs.springBootBom))       // same Mockito version as the test classpath
     mockitoAgent(libs.mockitoCore) { isTransitive = false }
 }

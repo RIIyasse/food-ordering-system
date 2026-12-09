@@ -3,21 +3,12 @@ package com.ilyasse.foodordering.restaurant.bootstrap
 import com.ilyasse.foodordering.common.domain.valueobject.OrderApprovalStatus
 import com.ilyasse.foodordering.common.domain.valueobject.RestaurantOrderStatus
 import com.ilyasse.foodordering.common.test.NoKafka
-import com.ilyasse.foodordering.common.test.TwoRelays
-import com.ilyasse.foodordering.outbox.OutboxRelayProperties
-import com.ilyasse.foodordering.outbox.OutboxStatus
-import com.ilyasse.foodordering.restaurant.application.outbox.order.OrderOutbox
-import com.ilyasse.foodordering.restaurant.application.outbox.order.OrderOutboxMessage
-import com.ilyasse.foodordering.restaurant.application.outbox.order.OrderOutboxRelay
-import com.ilyasse.foodordering.restaurant.application.outbox.order.RestaurantApprovalResponsePayload
-import com.ilyasse.foodordering.restaurant.application.port.output.messaging.order.RestaurantApprovalResponsePublisher
-import com.ilyasse.foodordering.restaurant.application.port.output.persistence.OrderOutboxRepository
+import com.ilyasse.foodordering.restaurant.application.port.output.messaging.order.RestaurantApprovalResponseRecorder
 import com.ilyasse.foodordering.restaurant.application.port.output.persistence.RestaurantRepository
 import com.ilyasse.foodordering.restaurant.application.usecase.restaurantapproval.HandleRestaurantApprovalRequestUseCase
 import com.ilyasse.foodordering.restaurant.application.usecase.restaurantapproval.dto.ProductDTO
 import com.ilyasse.foodordering.restaurant.application.usecase.restaurantapproval.dto.RestaurantApprovalRequest
 import com.ilyasse.foodordering.restaurant.domain.exception.RestaurantNotFoundException
-import com.ilyasse.foodordering.saga.SagaConstants.ORDER_SAGA_NAME
 import java.math.BigDecimal
 import java.sql.SQLException
 import java.util.UUID
@@ -27,12 +18,11 @@ import java.util.concurrent.TimeUnit.SECONDS
 import kotlin.time.Clock
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
-import org.assertj.core.api.Assertions.catchThrowable
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
-import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
@@ -45,7 +35,6 @@ import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
-import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
@@ -55,19 +44,19 @@ import org.testcontainers.postgresql.PostgreSQLContainer
  * The approval requests on a real PostgreSQL, against the restaurants and products of the seed data (R__seed_data.sql): a request
  * must be decided at most once, however often Kafka delivers it.
  *
- * The guard against duplicates is the unique index of the outbox table, (type, saga_id, approval_status,
- * outbox_status): a second copy of a request fails on it with a unique violation (SQL state 23505), which the Kafka
- * listener logs and skips (see logDuplicateOrRethrow), and its whole transaction is rolled back.
+ * A copy of a request already answered finds its response in order_saga and sends it again. Two copies at the same
+ * time both pass that check: the unique index of order_saga, (type, saga_id), stops the second one with a unique
+ * violation (SQL state 23505), which the Kafka listener logs and skips (see logDuplicateOrRethrow), and its whole
+ * transaction is rolled back.
  *
- * Kafka is not involved: the listeners do not start, the outbox relay does not run, the tests call the use case and
- * the response publisher is a mock.
+ * Kafka is not involved: the listeners do not start, the tests call the use case, and the responses go to
+ * outbox_event, which no Debezium reads here.
  */
 @SpringBootTest(
     properties = [
         NoKafka.BOOTSTRAP_SERVERS,
         NoKafka.SCHEMA_REGISTRY_URL,
         "kafka-consumer-config.auto-startup=false",
-        "restaurant-service.outbox-scheduler-initial-delay=3600000",
         "spring.jpa.show-sql=false",
         // The restaurants and products these tests order from are the seed data (same locations as the dev profile).
         "spring.flyway.locations=classpath:db/migration,classpath:db/seed-data",
@@ -81,27 +70,15 @@ class RestaurantApprovalRequestConcurrencyIT {
     private lateinit var handleRestaurantApprovalRequestUseCase: HandleRestaurantApprovalRequestUseCase
 
     @Autowired
-    private lateinit var orderOutboxRepository: OrderOutboxRepository
-
-    @Autowired
-    private lateinit var orderOutboxRelay: OrderOutboxRelay
-
-    @Autowired
-    private lateinit var orderOutbox: OrderOutbox
-
-    @Autowired
-    private lateinit var outboxRelayProperties: OutboxRelayProperties
-
-    @Autowired
     private lateinit var jdbcClient: JdbcClient
 
     // A spy, so the race tests can hold both transactions right after their "already answered?" check.
     @MockitoSpyBean
     private lateinit var restaurantRepository: RestaurantRepository
 
-    // Stands in for the Kafka publisher, so the tests can see the responses sent again.
-    @MockitoBean
-    private lateinit var restaurantApprovalResponsePublisher: RestaurantApprovalResponsePublisher
+    // A spy, so the tests can see the responses sent again.
+    @MockitoSpyBean
+    private lateinit var restaurantApprovalResponseRecorder: RestaurantApprovalResponseRecorder
 
     // A new saga and order for each test: the rows of one test never match another one's.
     private val sagaId = UUID.randomUUID()
@@ -116,7 +93,7 @@ class RestaurantApprovalRequestConcurrencyIT {
             handleRestaurantApprovalRequestUseCase.approveOrder(approvalRequest())
 
             assertDecidedOnce(OrderApprovalStatus.APPROVED)
-            assertThat(response(OrderApprovalStatus.APPROVED).payload.failureMessages).isEmpty()
+            assertThat(failureMessages()).isEmpty()
         }
 
         @Test
@@ -126,7 +103,7 @@ class RestaurantApprovalRequestConcurrencyIT {
             )
 
             assertDecidedOnce(OrderApprovalStatus.REJECTED)
-            assertThat(response(OrderApprovalStatus.REJECTED).payload.failureMessages)
+            assertThat(failureMessages())
                 .containsExactly("Product with id: $UNAVAILABLE_PRODUCT_ID is not available")
         }
 
@@ -135,7 +112,7 @@ class RestaurantApprovalRequestConcurrencyIT {
             handleRestaurantApprovalRequestUseCase.approveOrder(approvalRequest(price = "90.00"))
 
             assertDecidedOnce(OrderApprovalStatus.REJECTED)
-            assertThat(response(OrderApprovalStatus.REJECTED).payload.failureMessages)
+            assertThat(failureMessages())
                 .containsExactly("Price total is not correct for order: $orderId")
         }
 
@@ -147,7 +124,7 @@ class RestaurantApprovalRequestConcurrencyIT {
             )
 
             assertDecidedOnce(OrderApprovalStatus.REJECTED)
-            assertThat(response(OrderApprovalStatus.REJECTED).payload.failureMessages)
+            assertThat(failureMessages())
                 .contains("Product with id: $OTHER_RESTAURANT_PRODUCT_ID is not available")
         }
 
@@ -159,7 +136,7 @@ class RestaurantApprovalRequestConcurrencyIT {
             )
 
             assertDecidedOnce(OrderApprovalStatus.REJECTED)
-            assertThat(response(OrderApprovalStatus.REJECTED).payload.failureMessages)
+            assertThat(failureMessages())
                 .containsExactly("Restaurant with id: $INACTIVE_RESTAURANT_ID is not active")
         }
 
@@ -171,8 +148,8 @@ class RestaurantApprovalRequestConcurrencyIT {
                 .isInstanceOf(RestaurantNotFoundException::class.java)
 
             assertThat(approvalStatuses()).isEmpty()
-            assertThat(outboxRows()).isEmpty()
-            verify(restaurantApprovalResponsePublisher, never()).publish(any())
+            assertThat(responses()).isEmpty()
+            verify(restaurantApprovalResponseRecorder, never()).record(any(), any())
         }
     }
 
@@ -182,13 +159,13 @@ class RestaurantApprovalRequestConcurrencyIT {
     inner class DuplicateDelivery {
 
         @Test
-        fun `decides the order once`() {
+        fun `decides the order once and sends the response again`() {
             handleRestaurantApprovalRequestUseCase.approveOrder(approvalRequest())
 
-            // The response is still in the outbox (STARTED): the second copy fails on the unique index.
-            val failure = catchThrowable { handleRestaurantApprovalRequestUseCase.approveOrder(approvalRequest()) }
+            handleRestaurantApprovalRequestUseCase.approveOrder(approvalRequest())
 
-            assertIsDuplicate(failure)
+            // The response already given goes out again: order-service may have missed it.
+            verify(restaurantApprovalResponseRecorder, times(2)).record(eq(sagaId), any())
             assertDecidedOnce(OrderApprovalStatus.APPROVED)
         }
 
@@ -201,24 +178,6 @@ class RestaurantApprovalRequestConcurrencyIT {
             assertThat(failures).hasSize(1)
             assertIsDuplicate(failures.single())
             assertDecidedOnce(OrderApprovalStatus.APPROVED)
-        }
-
-        @Test
-        fun `resends the response without deciding again once the response was sent`() {
-            handleRestaurantApprovalRequestUseCase.approveOrder(approvalRequest())
-            markResponseSent()
-
-            handleRestaurantApprovalRequestUseCase.approveOrder(approvalRequest())
-
-            // The response already sent goes out again: order-service may have missed it.
-            val resent = argumentCaptor<OrderOutboxMessage>()
-            verify(restaurantApprovalResponsePublisher, times(1)).publish(resent.capture())
-            assertThat(resent.firstValue.sagaId).isEqualTo(sagaId)
-            assertThat(resent.firstValue.payload.orderId).isEqualTo(orderId)
-            assertThat(resent.firstValue.approvalStatus).isEqualTo(OrderApprovalStatus.APPROVED)
-
-            assertThat(approvalStatuses()).containsExactly(OrderApprovalStatus.APPROVED)
-            assertThat(outboxRows()).containsExactly(OrderApprovalStatus.APPROVED to OutboxStatus.COMPLETED)
         }
     }
 
@@ -245,12 +204,6 @@ class RestaurantApprovalRequestConcurrencyIT {
         }
     }
 
-    /** What the relay does once Kafka acknowledged the response. */
-    private fun markResponseSent() {
-        val row = orderOutboxRepository.findByTypeAndSagaIdAndOutboxStatus(ORDER_SAGA_NAME, sagaId, OutboxStatus.STARTED)!!
-        orderOutboxRelay.updateOutboxStatus(row, OutboxStatus.COMPLETED)
-    }
-
     /** The failure the Kafka listener recognises as a duplicate and skips. */
     private fun assertIsDuplicate(failure: Throwable?) {
         assertThat(failure).isInstanceOf(DataIntegrityViolationException::class.java)
@@ -260,12 +213,15 @@ class RestaurantApprovalRequestConcurrencyIT {
 
     private fun assertDecidedOnce(status: OrderApprovalStatus) {
         assertThat(approvalStatuses()).containsExactly(status)
-        assertThat(outboxRows()).containsExactly(status to OutboxStatus.STARTED)
+        assertThat(responses()).containsExactly(status)
     }
 
-    private fun response(status: OrderApprovalStatus): OrderOutboxMessage =
-        orderOutboxRepository.findByTypeAndSagaIdAndOutboxStatus(ORDER_SAGA_NAME, sagaId, OutboxStatus.STARTED)!!
-            .also { assertThat(it.approvalStatus).isEqualTo(status) }
+    /** The failure messages of the response order_saga keeps for the saga. */
+    private fun failureMessages(): List<String> =
+        jdbcClient.sql("SELECT jsonb_array_elements_text(payload -> 'failureMessages') FROM restaurant.order_saga WHERE saga_id = ?")
+            .param(sagaId)
+            .query(String::class.java)
+            .list().filterNotNull()
 
     private fun approvalStatuses(): List<OrderApprovalStatus> =
         jdbcClient.sql("SELECT status FROM restaurant.order_approval WHERE order_id = ?")
@@ -273,13 +229,11 @@ class RestaurantApprovalRequestConcurrencyIT {
             .query { row, _ -> OrderApprovalStatus.valueOf(row.getString("status")) }
             .list()
 
-    private fun outboxRows(): List<Pair<OrderApprovalStatus, OutboxStatus>> =
-        jdbcClient.sql("SELECT approval_status, outbox_status FROM restaurant.order_outbox WHERE saga_id = ?")
+    /** The responses order_saga keeps for the saga, by approval status. */
+    private fun responses(): List<OrderApprovalStatus> =
+        jdbcClient.sql("SELECT approval_status FROM restaurant.order_saga WHERE saga_id = ?")
             .param(sagaId)
-            .query { row, _ ->
-                OrderApprovalStatus.valueOf(row.getString("approval_status")) to
-                    OutboxStatus.valueOf(row.getString("outbox_status"))
-            }
+            .query { row, _ -> OrderApprovalStatus.valueOf(row.getString("approval_status")) }
             .list()
 
     /** By default 2 x product_2 (50.00) of restaurant_1: a total of 100.00. */
@@ -296,49 +250,6 @@ class RestaurantApprovalRequestConcurrencyIT {
         price = BigDecimal(price),
         createdAt = Clock.System.now(),
     )
-
-    @Nested
-    @DisplayName("Two instances' outbox relays")
-    inner class TwoInstances {
-
-        /**
-         * Two instances run the relay at the same time on its waiting rows, twice a batch: each relay takes a
-         * batch of its own, and every row is sent once and marked COMPLETED (see TwoRelays).
-         */
-        @Test
-        fun `send each response once`() {
-            // The rows the other tests left waiting would take part of the batches.
-            jdbcClient.sql("DELETE FROM restaurant.order_outbox WHERE outbox_status = 'STARTED'").update()
-            val sagaIds = List(2 * outboxRelayProperties.batchSize) { UUID.randomUUID().also(::addWaitingResponse) }
-            val twoRelays = TwoRelays()
-            whenever(restaurantApprovalResponsePublisher.publish(any())).thenAnswer {
-                twoRelays.publish((it.arguments[0] as OrderOutboxMessage).sagaId)
-            }
-
-            twoRelays.run { orderOutboxRelay.processOutboxMessage() }
-
-            assertThat(twoRelays.sentIds()).containsExactlyInAnyOrderElementsOf(sagaIds)
-            assertThat(twoRelays.sentPerRelay()).containsExactly(outboxRelayProperties.batchSize, outboxRelayProperties.batchSize)
-            assertThat(outboxStatuses(sagaIds)).hasSize(sagaIds.size).containsOnly(OutboxStatus.COMPLETED)
-        }
-
-        private fun addWaitingResponse(sagaId: UUID) = orderOutbox.addResponse(
-            RestaurantApprovalResponsePayload(
-                orderId = UUID.randomUUID(),
-                restaurantId = UUID.randomUUID(),
-                createdAt = java.time.Instant.now(),
-                orderApprovalStatus = OrderApprovalStatus.APPROVED,
-            ),
-            OrderApprovalStatus.APPROVED, OutboxStatus.STARTED, sagaId,
-        )
-
-        private fun outboxStatuses(sagaIds: List<UUID>): List<OutboxStatus> =
-            jdbcClient.sql("SELECT saga_id, outbox_status FROM restaurant.order_outbox")
-                .query { row, _ -> row.getObject("saga_id", UUID::class.java) to OutboxStatus.valueOf(row.getString("outbox_status")) }
-                .list()
-                .filter { it.first in sagaIds }
-                .map { it.second }
-    }
 
     companion object {
         private const val UNIQUE_VIOLATION_SQL_STATE = "23505"

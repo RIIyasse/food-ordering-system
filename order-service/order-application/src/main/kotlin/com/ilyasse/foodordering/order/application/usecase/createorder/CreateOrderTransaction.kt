@@ -1,9 +1,8 @@
 package com.ilyasse.foodordering.order.application.usecase.createorder
 
 import com.ilyasse.foodordering.common.domain.valueobject.OrderPreferences
-import com.ilyasse.foodordering.order.application.outbox.payment.PaymentOutbox
 import com.ilyasse.foodordering.order.application.outbox.payment.toPaymentRequest
-import com.ilyasse.foodordering.order.application.saga.toSagaStatus
+import com.ilyasse.foodordering.order.application.saga.payment.PaymentSagaStore
 import com.ilyasse.foodordering.order.application.usecase.createorder.dto.CreateOrderCommand
 import com.ilyasse.foodordering.order.application.port.output.persistence.CustomerRepository
 import com.ilyasse.foodordering.order.application.port.output.persistence.OrderRepository
@@ -13,7 +12,6 @@ import com.ilyasse.foodordering.order.domain.entity.Order
 import com.ilyasse.foodordering.order.domain.entity.Restaurant
 import com.ilyasse.foodordering.order.domain.event.OrderCreatedEvent
 import com.ilyasse.foodordering.order.domain.exception.OrderDomainException
-import com.ilyasse.foodordering.outbox.OutboxStatus
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
@@ -29,23 +27,17 @@ internal class CreateOrderTransaction(
     private val orderRepository: OrderRepository,
     private val customerRepository: CustomerRepository,
     private val restaurantRepository: RestaurantRepository,
-    private val paymentOutbox: PaymentOutbox,
+    private val paymentSagaStore: PaymentSagaStore,
 ) {
 
 
     private val logger = LoggerFactory.getLogger(javaClass)
 
-    /** Saves the order and its payment outbox message in one transaction, so neither exists without the other. */
+    /** Saves the order, its new saga and its payment request in one transaction, so none exists without the others. */
     @Transactional
-    fun persistOrderAndOutbox(createOrderCommand: CreateOrderCommand, orderPreferences: OrderPreferences?): OrderCreatedEvent {
+    fun persistOrderAndStartSaga(createOrderCommand: CreateOrderCommand, orderPreferences: OrderPreferences?): OrderCreatedEvent {
         val orderCreatedEvent = persistOrder(createOrderCommand, orderPreferences)
-        paymentOutbox.addRequest(
-            orderCreatedEvent.toPaymentRequest(),
-            orderCreatedEvent.getOrderStatus(),
-            orderCreatedEvent.getOrderStatus().toSagaStatus(),
-            OutboxStatus.STARTED,
-            UUID.randomUUID()
-        )
+        paymentSagaStore.start(UUID.randomUUID(), orderCreatedEvent.getOrderStatus(), orderCreatedEvent.toPaymentRequest())
         return orderCreatedEvent
     }
 

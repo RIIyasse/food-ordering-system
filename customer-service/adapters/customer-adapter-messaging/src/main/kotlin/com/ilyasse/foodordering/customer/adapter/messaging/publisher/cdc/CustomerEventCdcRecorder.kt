@@ -4,18 +4,14 @@ import com.ilyasse.foodordering.customer.adapter.messaging.config.CustomerMessag
 import com.ilyasse.foodordering.customer.adapter.messaging.mapper.toAvro
 import com.ilyasse.foodordering.customer.application.outbox.CustomerEventPayload
 import com.ilyasse.foodordering.customer.application.port.output.messaging.CustomerEventRecorder
-import com.ilyasse.foodordering.outbox.ConditionalOnOutboxCdc
 import com.ilyasse.foodordering.outbox.OutboxEventWriter
-import org.springframework.context.annotation.Primary
 import org.springframework.stereotype.Component
 
 /**
- * Records the customer events in `outbox_event`, for Debezium (ADR-0004): the same topic, key (the customer id) and Avro
- * value as the relay's. @Primary: when it exists, the use cases get it instead of the relay's outbox.
+ * Records the customer events in `outbox_event`, for Debezium to send (ADR-0004): topic `customer`, the customer id as
+ * key, the Avro value. The event type is what happened: CREATED, UPDATED or DELETED.
  */
 @Component
-@Primary
-@ConditionalOnOutboxCdc
 class CustomerEventCdcRecorder(
     private val customerMessagingConfigData: CustomerMessagingConfigData,
     private val outboxEventWriter: OutboxEventWriter,

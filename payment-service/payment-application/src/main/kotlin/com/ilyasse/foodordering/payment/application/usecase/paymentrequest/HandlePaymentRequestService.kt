@@ -3,7 +3,7 @@ package com.ilyasse.foodordering.payment.application.usecase.paymentrequest
 import com.ilyasse.foodordering.common.domain.valueobject.CustomerId
 import com.ilyasse.foodordering.common.domain.valueobject.PaymentStatus
 import com.ilyasse.foodordering.payment.application.exception.PaymentApplicationServiceException
-import com.ilyasse.foodordering.payment.application.outbox.order.PaymentResponseOutbox
+import com.ilyasse.foodordering.payment.application.outbox.order.OrderSagaOutbox
 import com.ilyasse.foodordering.payment.application.outbox.order.toPaymentResponse
 import com.ilyasse.foodordering.payment.application.port.output.persistence.CreditEntryRepository
 import com.ilyasse.foodordering.payment.application.port.output.persistence.CreditHistoryRepository
@@ -21,10 +21,10 @@ import org.springframework.transaction.annotation.Transactional
 
 /**
  * Runs a payment request in one transaction: the payment, the customer's credit and the response are saved together.
- * The response is sent once it is committed: by the outbox relay, or by Debezium (see [PaymentResponseOutbox]).
+ * Debezium sends the response once it is committed (see [OrderSagaOutbox]).
  *
  * A request can arrive twice (Kafka delivers at least once). If it was already answered, the response is sent
- * again instead of paying twice; a unique index (order_outbox's, or order_saga's) stops two concurrent copies.
+ * again instead of paying twice; order_saga's unique index stops two concurrent copies.
  */
 @Service
 internal class HandlePaymentRequestService(
@@ -32,7 +32,7 @@ internal class HandlePaymentRequestService(
     private val paymentRepository: PaymentRepository,
     private val creditEntryRepository: CreditEntryRepository,
     private val creditHistoryRepository: CreditHistoryRepository,
-    private val paymentResponseOutbox: PaymentResponseOutbox,
+    private val orderSagaOutbox: OrderSagaOutbox,
 ) : HandlePaymentRequestUseCase {
     private val logger = LoggerFactory.getLogger(javaClass)
 
@@ -67,7 +67,7 @@ internal class HandlePaymentRequestService(
         val failureMessages = mutableListOf<String>()
         val paymentEvent = domainCall(payment, creditEntry, creditHistories, failureMessages)
         savePaymentAndCredit(payment, creditEntry, creditHistories, failureMessages)
-        paymentResponseOutbox.add(paymentRequest.sagaId, paymentEvent.toPaymentResponse())
+        orderSagaOutbox.add(paymentRequest.sagaId, paymentEvent.toPaymentResponse())
     }
 
     private fun findCreditEntry(customerId: CustomerId): CreditEntry =
@@ -98,9 +98,9 @@ internal class HandlePaymentRequestService(
 
     /** This request was already answered: send the response again (order-service may have missed it). */
     private fun resendIfAlreadyAnswered(paymentRequest: PaymentRequest, paymentStatus: PaymentStatus): Boolean {
-        val response = paymentResponseOutbox.findResponse(paymentRequest.sagaId, paymentStatus) ?: return false
+        val response = orderSagaOutbox.findResponse(paymentRequest.sagaId, paymentStatus) ?: return false
         logger.info("Payment request with saga id: {} is already answered, sending the response again", paymentRequest.sagaId)
-        paymentResponseOutbox.resend(paymentRequest.sagaId, response)
+        orderSagaOutbox.resend(paymentRequest.sagaId, response)
         return true
     }
 }

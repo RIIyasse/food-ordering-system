@@ -7,10 +7,8 @@ import java.util.UUID
 enum class CustomerEventType { CREATED, UPDATED, DELETED }
 
 /**
- * A change to a customer for the other services, as stored in the customer outbox (a JSON column): the customer's
- * values after the change (its last values for a [CustomerEventType.DELETED]).
- * [createdAt] is a java.time.Instant, not kotlin.time.Instant: Jackson reads and writes java.time types natively.
- * [version] is the customer's version after the change (0 in the rows written before versions existed).
+ * A change to a customer for the other services: the customer's values after the change (its last values for a
+ * [CustomerEventType.DELETED]). [version] is the customer's version after the change.
  */
 data class CustomerEventPayload(
     val customerId: UUID,
@@ -19,5 +17,5 @@ data class CustomerEventPayload(
     val lastName: String,
     val eventType: CustomerEventType,
     val createdAt: Instant,
-    val version: Long = 0,
+    val version: Long,
 )

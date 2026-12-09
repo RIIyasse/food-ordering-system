@@ -3,21 +3,12 @@ package com.ilyasse.foodordering.payment.bootstrap
 import com.ilyasse.foodordering.common.domain.valueobject.PaymentOrderStatus
 import com.ilyasse.foodordering.common.domain.valueobject.PaymentStatus
 import com.ilyasse.foodordering.common.test.NoKafka
-import com.ilyasse.foodordering.common.test.TwoRelays
-import com.ilyasse.foodordering.outbox.OutboxRelayProperties
-import com.ilyasse.foodordering.outbox.OutboxStatus
 import com.ilyasse.foodordering.payment.application.exception.PaymentApplicationServiceException
-import com.ilyasse.foodordering.payment.application.outbox.order.OrderOutbox
-import com.ilyasse.foodordering.payment.application.outbox.order.OrderOutboxMessage
-import com.ilyasse.foodordering.payment.application.outbox.order.OrderOutboxRelay
-import com.ilyasse.foodordering.payment.application.outbox.order.PaymentResponsePayload
-import com.ilyasse.foodordering.payment.application.port.output.messaging.order.PaymentResponsePublisher
+import com.ilyasse.foodordering.payment.application.port.output.messaging.order.PaymentResponseRecorder
 import com.ilyasse.foodordering.payment.application.port.output.persistence.CreditEntryRepository
-import com.ilyasse.foodordering.payment.application.port.output.persistence.OrderOutboxRepository
 import com.ilyasse.foodordering.payment.application.usecase.paymentrequest.HandlePaymentRequestUseCase
 import com.ilyasse.foodordering.payment.application.usecase.paymentrequest.dto.PaymentRequest
 import com.ilyasse.foodordering.payment.domain.exception.PaymentNotFoundException
-import com.ilyasse.foodordering.saga.SagaConstants.ORDER_SAGA_NAME
 import java.math.BigDecimal
 import java.sql.SQLException
 import java.util.UUID
@@ -27,13 +18,12 @@ import java.util.concurrent.TimeUnit.SECONDS
 import kotlin.time.Clock
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
-import org.assertj.core.api.Assertions.catchThrowable
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
-import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
@@ -46,7 +36,6 @@ import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
-import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
@@ -56,19 +45,19 @@ import org.testcontainers.postgresql.PostgreSQLContainer
  * The payment requests on a real PostgreSQL: a request must move the customer's credit at most once, however often
  * Kafka delivers it, and the credit must always match the credit history.
  *
- * The guard against duplicates is the unique index of the outbox table, (type, saga_id, payment_status,
- * outbox_status): a second copy of a request fails on it with a unique violation (SQL state 23505), which the Kafka
- * listener logs and skips (see logDuplicateOrRethrow), and its whole transaction is rolled back.
+ * A copy of a request already answered finds its response in order_saga and sends it again. Two copies at the same
+ * time both pass that check: the unique index of order_saga, (type, saga_id, payment_status), stops the second one with
+ * a unique violation (SQL state 23505), which the Kafka listener logs and skips (see logDuplicateOrRethrow), and its
+ * whole transaction is rolled back.
  *
- * Kafka is not involved: the listeners do not start, the outbox relay does not run, the tests call the use case and
- * the response publisher is a mock.
+ * Kafka is not involved: the listeners do not start, the tests call the use case, and the responses go to
+ * outbox_event, which no Debezium reads here.
  */
 @SpringBootTest(
     properties = [
         NoKafka.BOOTSTRAP_SERVERS,
         NoKafka.SCHEMA_REGISTRY_URL,
         "kafka-consumer-config.auto-startup=false",
-        "payment-service.outbox-scheduler-initial-delay=3600000",
         "spring.jpa.show-sql=false",
     ]
 )
@@ -80,27 +69,15 @@ class PaymentRequestConcurrencyIT {
     private lateinit var handlePaymentRequestUseCase: HandlePaymentRequestUseCase
 
     @Autowired
-    private lateinit var orderOutboxRepository: OrderOutboxRepository
-
-    @Autowired
-    private lateinit var orderOutboxRelay: OrderOutboxRelay
-
-    @Autowired
-    private lateinit var orderOutbox: OrderOutbox
-
-    @Autowired
-    private lateinit var outboxRelayProperties: OutboxRelayProperties
-
-    @Autowired
     private lateinit var jdbcClient: JdbcClient
 
     // A spy, so the race tests can hold both transactions right after their "already answered?" check.
     @MockitoSpyBean
     private lateinit var creditEntryRepository: CreditEntryRepository
 
-    // Stands in for the Kafka publisher, so the tests can see the responses sent again.
-    @MockitoBean
-    private lateinit var paymentResponsePublisher: PaymentResponsePublisher
+    // A spy, so the tests can see the responses sent again.
+    @MockitoSpyBean
+    private lateinit var paymentResponseRecorder: PaymentResponseRecorder
 
     // A new customer for each test, so the tests do not share a credit.
     private val customerId = UUID.randomUUID()
@@ -133,11 +110,8 @@ class PaymentRequestConcurrencyIT {
             assertThat(paymentStatuses()).containsExactly(PaymentStatus.FAILED)
             assertThat(credit(poorCustomerId)).isEqualByComparingTo("50.00")
             assertThat(creditHistoryBalance(poorCustomerId)).isEqualByComparingTo("50.00")
-            assertThat(outboxRows()).containsExactly(PaymentStatus.FAILED to OutboxStatus.STARTED)
-            val response = orderOutboxRepository.findByTypeAndSagaIdAndPaymentStatusAndOutboxStatus(
-                ORDER_SAGA_NAME, sagaId, PaymentStatus.FAILED, OutboxStatus.STARTED,
-            )!!
-            assertThat(response.payload.failureMessages).anyMatch { it.contains("doesn't have enough credit") }
+            assertThat(responses()).containsExactly(PaymentStatus.FAILED)
+            assertThat(failureMessages()).contains("doesn't have enough credit")
         }
 
         @Test
@@ -148,8 +122,8 @@ class PaymentRequestConcurrencyIT {
                 .isInstanceOf(PaymentApplicationServiceException::class.java)
 
             assertThat(paymentStatuses()).isEmpty()
-            assertThat(outboxRows()).isEmpty()
-            verify(paymentResponsePublisher, never()).publish(any())
+            assertThat(responses()).isEmpty()
+            verify(paymentResponseRecorder, never()).record(any(), any())
         }
     }
 
@@ -166,10 +140,7 @@ class PaymentRequestConcurrencyIT {
             assertThat(paymentStatuses()).containsExactly(PaymentStatus.CANCELLED)
             assertThat(credit()).isEqualByComparingTo(INITIAL_CREDIT)
             assertThat(credit()).isEqualByComparingTo(creditHistoryBalance())
-            assertThat(outboxRows()).containsExactlyInAnyOrder(
-                PaymentStatus.COMPLETED to OutboxStatus.STARTED,
-                PaymentStatus.CANCELLED to OutboxStatus.STARTED,
-            )
+            assertThat(responses()).containsExactlyInAnyOrder(PaymentStatus.COMPLETED, PaymentStatus.CANCELLED)
         }
 
         @Test
@@ -179,7 +150,7 @@ class PaymentRequestConcurrencyIT {
 
             assertThat(paymentStatuses()).isEmpty()
             assertThat(credit()).isEqualByComparingTo(INITIAL_CREDIT)
-            assertThat(outboxRows()).isEmpty()
+            assertThat(responses()).isEmpty()
         }
     }
 
@@ -189,13 +160,13 @@ class PaymentRequestConcurrencyIT {
     inner class DuplicateDelivery {
 
         @Test
-        fun `pays the order once`() {
+        fun `pays the order once and sends the response again`() {
             handlePaymentRequestUseCase.completePayment(paymentRequest())
 
-            // The response is still in the outbox (STARTED): the second copy fails on the unique index.
-            val failure = catchThrowable { handlePaymentRequestUseCase.completePayment(paymentRequest()) }
+            handlePaymentRequestUseCase.completePayment(paymentRequest())
 
-            assertIsDuplicate(failure)
+            // The response already given goes out again: order-service may have missed it.
+            verify(paymentResponseRecorder, times(2)).record(eq(sagaId), any())
             assertPaidOnce()
         }
 
@@ -208,26 +179,6 @@ class PaymentRequestConcurrencyIT {
             assertThat(failures).hasSize(1)
             assertIsDuplicate(failures.single())
             assertPaidOnce()
-        }
-
-        @Test
-        fun `resends the response without paying again once the response was sent`() {
-            handlePaymentRequestUseCase.completePayment(paymentRequest())
-            markResponseSent(PaymentStatus.COMPLETED)
-
-            handlePaymentRequestUseCase.completePayment(paymentRequest())
-
-            // The response already sent goes out again: order-service may have missed it.
-            val resent = argumentCaptor<OrderOutboxMessage>()
-            verify(paymentResponsePublisher, times(1)).publish(resent.capture())
-            assertThat(resent.firstValue.sagaId).isEqualTo(sagaId)
-            assertThat(resent.firstValue.payload.orderId).isEqualTo(orderId)
-            assertThat(resent.firstValue.paymentStatus).isEqualTo(PaymentStatus.COMPLETED)
-
-            assertThat(paymentStatuses()).containsExactly(PaymentStatus.COMPLETED)
-            assertThat(credit()).isEqualByComparingTo(INITIAL_CREDIT - PRICE)
-            assertThat(credit()).isEqualByComparingTo(creditHistoryBalance())
-            assertThat(outboxRows()).containsExactly(PaymentStatus.COMPLETED to OutboxStatus.COMPLETED)
         }
 
         @Test
@@ -244,10 +195,7 @@ class PaymentRequestConcurrencyIT {
             assertThat(paymentStatuses()).containsExactly(PaymentStatus.CANCELLED)
             assertThat(credit()).isEqualByComparingTo(INITIAL_CREDIT)
             assertThat(credit()).isEqualByComparingTo(creditHistoryBalance())
-            assertThat(outboxRows()).containsExactlyInAnyOrder(
-                PaymentStatus.COMPLETED to OutboxStatus.STARTED,
-                PaymentStatus.CANCELLED to OutboxStatus.STARTED,
-            )
+            assertThat(responses()).containsExactlyInAnyOrder(PaymentStatus.COMPLETED, PaymentStatus.CANCELLED)
         }
     }
 
@@ -302,14 +250,6 @@ class PaymentRequestConcurrencyIT {
         }
     }
 
-    /** What the relay does once Kafka acknowledged the response. */
-    private fun markResponseSent(paymentStatus: PaymentStatus) {
-        val row = orderOutboxRepository.findByTypeAndSagaIdAndPaymentStatusAndOutboxStatus(
-            ORDER_SAGA_NAME, sagaId, paymentStatus, OutboxStatus.STARTED,
-        )!!
-        orderOutboxRelay.updateOutboxStatus(row, OutboxStatus.COMPLETED)
-    }
-
     /** The failure the Kafka listener recognises as a duplicate and skips. */
     private fun assertIsDuplicate(failure: Throwable?) {
         assertThat(failure).isInstanceOf(DataIntegrityViolationException::class.java)
@@ -322,7 +262,7 @@ class PaymentRequestConcurrencyIT {
         assertThat(credit()).isEqualByComparingTo(INITIAL_CREDIT - PRICE)
         assertThat(credit()).isEqualByComparingTo(creditHistoryBalance())
         assertThat(debits()).isEqualTo(1)
-        assertThat(outboxRows()).containsExactly(PaymentStatus.COMPLETED to OutboxStatus.STARTED)
+        assertThat(responses()).containsExactly(PaymentStatus.COMPLETED)
     }
 
     private fun addCustomer(customerId: UUID, credit: BigDecimal) {
@@ -362,14 +302,18 @@ class PaymentRequestConcurrencyIT {
             .query { row, _ -> PaymentStatus.valueOf(row.getString("status")) }
             .list()
 
-    private fun outboxRows(): List<Pair<PaymentStatus, OutboxStatus>> =
-        jdbcClient.sql("SELECT payment_status, outbox_status FROM payment.order_outbox WHERE saga_id = ?")
+    /** The responses order_saga keeps for the saga, by payment status. */
+    private fun responses(): List<PaymentStatus> =
+        jdbcClient.sql("SELECT payment_status FROM payment.order_saga WHERE saga_id = ?")
             .param(sagaId)
-            .query { row, _ ->
-                PaymentStatus.valueOf(row.getString("payment_status")) to
-                    OutboxStatus.valueOf(row.getString("outbox_status"))
-            }
+            .query { row, _ -> PaymentStatus.valueOf(row.getString("payment_status")) }
             .list()
+
+    private fun failureMessages(): String =
+        jdbcClient.sql("SELECT payload ->> 'failureMessages' FROM payment.order_saga WHERE saga_id = ?")
+            .param(sagaId)
+            .query(String::class.java)
+            .single()
 
     private fun paymentRequest(status: PaymentOrderStatus = PaymentOrderStatus.PENDING) = PaymentRequest(
         id = UUID.randomUUID(),
@@ -380,51 +324,6 @@ class PaymentRequestConcurrencyIT {
         createdAt = Clock.System.now(),
         paymentOrderStatus = status,
     )
-
-    @Nested
-    @DisplayName("Two instances' outbox relays")
-    inner class TwoInstances {
-
-        /**
-         * Two instances run the relay at the same time on its waiting rows, twice a batch: each relay takes a
-         * batch of its own, and every row is sent once and marked COMPLETED (see TwoRelays).
-         */
-        @Test
-        fun `send each response once`() {
-            // The rows the other tests left waiting would take part of the batches.
-            jdbcClient.sql("DELETE FROM payment.order_outbox WHERE outbox_status = 'STARTED'").update()
-            val sagaIds = List(2 * outboxRelayProperties.batchSize) { UUID.randomUUID().also(::addWaitingResponse) }
-            val twoRelays = TwoRelays()
-            whenever(paymentResponsePublisher.publish(any())).thenAnswer {
-                twoRelays.publish((it.arguments[0] as OrderOutboxMessage).sagaId)
-            }
-
-            twoRelays.run { orderOutboxRelay.processOutboxMessage() }
-
-            assertThat(twoRelays.sentIds()).containsExactlyInAnyOrderElementsOf(sagaIds)
-            assertThat(twoRelays.sentPerRelay()).containsExactly(outboxRelayProperties.batchSize, outboxRelayProperties.batchSize)
-            assertThat(outboxStatuses(sagaIds)).hasSize(sagaIds.size).containsOnly(OutboxStatus.COMPLETED)
-        }
-
-        private fun addWaitingResponse(sagaId: UUID) = orderOutbox.addResponse(
-            PaymentResponsePayload(
-                paymentId = UUID.randomUUID(),
-                customerId = customerId,
-                orderId = UUID.randomUUID(),
-                price = PRICE,
-                createdAt = java.time.Instant.now(),
-                paymentStatus = PaymentStatus.COMPLETED,
-            ),
-            PaymentStatus.COMPLETED, OutboxStatus.STARTED, sagaId,
-        )
-
-        private fun outboxStatuses(sagaIds: List<UUID>): List<OutboxStatus> =
-            jdbcClient.sql("SELECT saga_id, outbox_status FROM payment.order_outbox")
-                .query { row, _ -> row.getObject("saga_id", UUID::class.java) to OutboxStatus.valueOf(row.getString("outbox_status")) }
-                .list()
-                .filter { it.first in sagaIds }
-                .map { it.second }
-    }
 
     companion object {
         private const val UNIQUE_VIOLATION_SQL_STATE = "23505"

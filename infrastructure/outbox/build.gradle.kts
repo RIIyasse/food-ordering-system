@@ -4,7 +4,7 @@ plugins {
 }
 
 dependencies {
-    // @Configuration and @EnableScheduling for the services' outbox schedulers.
+    // @Component, InitializingBean and DisposableBean.
     implementation(libs.springBootStarter)
     // OutboxEventWriter: the Avro records it takes, their serializer, and the insert in the caller's transaction.
     api(libs.avro)

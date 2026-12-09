@@ -89,7 +89,7 @@ include(":common:common-test") // test support (RestartKeepsDataIT), used as tes
 
 // infrastructure is a separate Gradle build with its own settings, versions and modules (kafka and its modules).
 // Including it lets modules here depend on its modules by coordinates, e.g.
-// `implementation("com.ilyasse.foodordering:kafka-producer")`, and Gradle builds them from source.
+// `implementation("com.ilyasse.foodordering:kafka-consumer")`, and Gradle builds them from source.
 includeBuild("infrastructure")
 
 // customer-service: same layout as order-service (domain, application, adapters, bootstrap, bom).

@@ -50,10 +50,9 @@ enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 include(":kafka")
 include(":kafka:kafka-config-data")
 include(":kafka:kafka-consumer")
-include(":kafka:kafka-producer")
 include(":kafka:kafka-model")
 
-// Outbox pattern: OutboxStatus, OutboxScheduler and the scheduling configuration.
+// Outbox pattern (ADR-0004): OutboxEventWriter writes the events Debezium sends.
 include(":outbox")
 // Saga constants shared by the services taking part in the order saga.
 include(":saga")

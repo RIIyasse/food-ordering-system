@@ -8,5 +8,4 @@ dependencies {
     implementation(libs.testcontainersPostgresql)  // PostgreSQLContainer
     implementation(libs.testcontainersKafka)       // ConfluentKafkaContainer, for OutboxCdcPlatform
     implementation(libs.springBootStarterJackson)  // the connector's configuration, sent to Kafka Connect as JSON
-    implementation("com.ilyasse.foodordering:outbox") // OutboxStatus, for TwoRelays
 }

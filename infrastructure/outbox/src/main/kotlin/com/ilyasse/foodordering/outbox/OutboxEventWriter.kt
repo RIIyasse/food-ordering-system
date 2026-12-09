@@ -15,7 +15,6 @@ import java.util.UUID
  * The table has no schema in the SQL: each service's connection uses its own (`currentSchema`).
  */
 @Component
-@ConditionalOnOutboxCdc
 class OutboxEventWriter(
     private val jdbcClient: JdbcClient,
     private val outboxEventSerializer: OutboxEventSerializer,

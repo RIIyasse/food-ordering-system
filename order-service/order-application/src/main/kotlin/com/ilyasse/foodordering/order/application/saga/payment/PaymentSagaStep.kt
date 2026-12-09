@@ -2,18 +2,14 @@ package com.ilyasse.foodordering.order.application.saga.payment
 
 import com.ilyasse.foodordering.common.domain.valueobject.OrderId
 import com.ilyasse.foodordering.common.domain.valueobject.PaymentStatus
-import com.ilyasse.foodordering.order.application.outbox.payment.PaymentOutbox
-import com.ilyasse.foodordering.order.application.outbox.payment.updatedWith
-import com.ilyasse.foodordering.order.application.outbox.restaurantapproval.RestaurantApprovalOutbox
 import com.ilyasse.foodordering.order.application.outbox.restaurantapproval.toRestaurantApprovalRequest
-import com.ilyasse.foodordering.order.application.outbox.restaurantapproval.updatedWith
 import com.ilyasse.foodordering.order.application.port.output.persistence.OrderRepository
 import com.ilyasse.foodordering.order.application.saga.payment.dto.PaymentResponse
+import com.ilyasse.foodordering.order.application.saga.restaurantapproval.RestaurantApprovalSagaStore
 import com.ilyasse.foodordering.order.application.saga.toSagaStatus
 import com.ilyasse.foodordering.order.domain.OrderDomainService
 import com.ilyasse.foodordering.order.domain.entity.Order
 import com.ilyasse.foodordering.order.domain.exception.OrderNotFoundException
-import com.ilyasse.foodordering.outbox.OutboxStatus
 import com.ilyasse.foodordering.saga.SagaStatus
 import com.ilyasse.foodordering.saga.SagaStep
 import org.slf4j.Logger
@@ -25,20 +21,20 @@ import java.util.UUID
 /**
  * Payment step of the order saga (see docs/saga.md).
  *
- * - [process]: payment completed, PENDING -> PAID. Adds the restaurant approval request to its outbox.
+ * - [process]: payment completed, PENDING -> PAID. Sends the restaurant approval request.
  * - [compensate]: payment failed (PENDING -> CANCELLED) or refunded (CANCELLING -> CANCELLED). The saga ends there.
  *
- * The [HandlePaymentResponseUseCase] methods are the entry points: they open the transaction, so the order and
- * the outbox rows are saved together, and the outbox relays send the requests once it is committed.
- * Each step first looks up the saga's payment outbox row in the status it expects: if there is none, the
- * response was already handled (Kafka delivers at least once) and the step does nothing.
+ * The [HandlePaymentResponseUseCase] methods are the entry points: they open the transaction, so the order, the saga
+ * state and the requests are saved together, and the requests are sent once it is committed (see [PaymentSagaStore]).
+ * Each step first looks up the saga's payment step in the status it expects: if there is none, the response was
+ * already handled (Kafka delivers at least once) and the step does nothing.
  */
 @Component
 class PaymentSagaStep(
     private val orderDomainService: OrderDomainService,
     private val orderRepository: OrderRepository,
-    private val paymentOutbox: PaymentOutbox,
-    private val restaurantApprovalOutbox: RestaurantApprovalOutbox,
+    private val paymentSagaStore: PaymentSagaStore,
+    private val restaurantApprovalSagaStore: RestaurantApprovalSagaStore,
 ) : SagaStep<PaymentResponse>, HandlePaymentResponseUseCase {
 
     private val logger: Logger = LoggerFactory.getLogger(javaClass)
@@ -56,9 +52,9 @@ class PaymentSagaStep(
 
     override fun process(data: PaymentResponse) {
         val sagaId = UUID.fromString(data.sagaId)
-        val paymentOutboxMessage = paymentOutbox.findBySagaIdAndSagaStatus(sagaId, SagaStatus.STARTED)
+        val paymentStep = paymentSagaStore.find(sagaId, SagaStatus.STARTED)
 
-        if (paymentOutboxMessage == null) {
+        if (paymentStep == null) {
             logAlreadyProcessed(data)
             return
         }
@@ -69,11 +65,9 @@ class PaymentSagaStep(
         orderRepository.save(order)
 
         val sagaStatus = order.orderStatus.toSagaStatus() // PAID -> PROCESSING
-        paymentOutbox.save(paymentOutboxMessage.updatedWith(order, sagaStatus))
-        restaurantApprovalOutbox.addRequest(
-            orderPaidEvent.toRestaurantApprovalRequest(), order.orderStatus, sagaStatus, OutboxStatus.STARTED, sagaId
-        )
-        logger.info("Order with id: {} is paid, restaurant approval request added to the outbox", data.orderId)
+        paymentSagaStore.move(paymentStep, order, sagaStatus)
+        restaurantApprovalSagaStore.start(sagaId, order.orderStatus, sagaStatus, orderPaidEvent.toRestaurantApprovalRequest())
+        logger.info("Order with id: {} is paid, restaurant approval requested", data.orderId)
     }
 
     override fun compensate(data: PaymentResponse) {
@@ -83,8 +77,8 @@ class PaymentSagaStep(
         // (STARTED) or a refund request that payment-service could not carry out (COMPENSATING, see scenario 4).
         val expectedStatuses =
             if (refunded) arrayOf(SagaStatus.COMPENSATING) else arrayOf(SagaStatus.STARTED, SagaStatus.COMPENSATING)
-        val paymentOutboxMessage = paymentOutbox.findBySagaIdAndSagaStatus(sagaId, *expectedStatuses)
-        if (paymentOutboxMessage == null) {
+        val paymentStep = paymentSagaStore.find(sagaId, *expectedStatuses)
+        if (paymentStep == null) {
             logAlreadyProcessed(data)
             return
         }
@@ -95,10 +89,10 @@ class PaymentSagaStep(
         orderRepository.save(order)
 
         val sagaStatus = if (refunded) SagaStatus.COMPENSATED else SagaStatus.FAILED
-        paymentOutbox.save(paymentOutboxMessage.updatedWith(order, sagaStatus))
-        // After a rejection, the approval row waits in COMPENSATING for the refund: close it too.
-        restaurantApprovalOutbox.findBySagaIdAndSagaStatus(sagaId, SagaStatus.COMPENSATING)
-            ?.let { restaurantApprovalOutbox.save(it.updatedWith(order, sagaStatus)) }
+        paymentSagaStore.move(paymentStep, order, sagaStatus)
+        // After a rejection, the approval step waits in COMPENSATING for the refund: close it too.
+        restaurantApprovalSagaStore.find(sagaId, SagaStatus.COMPENSATING)
+            ?.let { restaurantApprovalSagaStore.move(it, order, sagaStatus) }
         logger.info("Order with id: {} is cancelled, failure messages: {}", data.orderId, data.failureMessages)
     }
 

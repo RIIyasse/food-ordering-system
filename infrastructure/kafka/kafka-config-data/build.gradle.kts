@@ -3,7 +3,7 @@ plugins {
 }
 
 dependencies {
-    // @ConfigurationProperties classes holding the kafka-config, kafka-producer-config and kafka-consumer-config settings.
+    // @ConfigurationProperties classes holding the kafka-config and kafka-consumer-config settings.
     api(libs.springBootStarter)
     implementation(libs.kotlinReflect)
     testImplementation(libs.springBootStarterTest) // ApplicationContextRunner

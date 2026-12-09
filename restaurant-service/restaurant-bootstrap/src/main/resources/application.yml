@@ -20,21 +20,13 @@ logging:
   level:
     com.ilyasse.foodordering: DEBUG
 
-outbox:
-  # Who sends the approval responses (ADR-0004): relay (the polling relay), cdc (Debezium), or cdc-drain between the
-  # two: Debezium sends the new responses while the relay empties order_outbox.
-  publisher: relay
-
 restaurant-service:
   restaurant-approval-request-topic-name: restaurant-approval-request
   restaurant-approval-response-topic-name: restaurant-approval-response
-  # Every second, the outbox scheduler publishes the approval responses still waiting in the outbox table.
-  outbox-scheduler-fixed-rate: 1000
-  outbox-scheduler-initial-delay: 1000
 
 spring:
   lifecycle:
-    # Upper bound for each shutdown phase (web server, Kafka listeners, schedulers). Below the 30s Kubernetes
+    # Upper bound for each shutdown phase (web server, Kafka listeners). Below the 30s Kubernetes
     # terminationGracePeriodSeconds, so the pod stops on its own before it is killed.
     timeout-per-shutdown-phase: 20s
   jpa:
@@ -45,7 +37,7 @@ spring:
     show-sql: true
     # No dialect: Hibernate 6+ detects it from the database (PostgreSQL9Dialect no longer exists in Hibernate 7).
     properties:
-      # The outbox payload is a JSON column. Hibernate picks Jackson 2 whenever it is on the classpath (here it comes
+      # The order_saga payload is a JSON column. Hibernate picks Jackson 2 whenever it is on the classpath (here it comes
       # with the Confluent Avro serializer), and that mapper has no java.time support: use Jackson 3 (java.time built in,
       # Kotlin module found through ServiceLoader) instead.
       hibernate.type.json_format_mapper: jackson3
@@ -69,17 +61,6 @@ kafka-config:
   schema-registry-url-key: schema.registry.url
   num-of-partitions: 3
   replication-factor: 3
-
-kafka-producer-config:
-  key-serializer-class: org.apache.kafka.common.serialization.StringSerializer
-  value-serializer-class: io.confluent.kafka.serializers.KafkaAvroSerializer
-  compression-type: none
-  acks: all
-  batch-size: 16384
-  batch-size-boost-factor: 100
-  linger-ms: 5
-  request-timeout-ms: 60000
-  retry-count: 5
 
 kafka-consumer-config:
   key-deserializer: org.apache.kafka.common.serialization.StringDeserializer

@@ -6,16 +6,14 @@ import com.ilyasse.foodordering.common.domain.valueobject.OrderStatus
 import com.ilyasse.foodordering.common.domain.valueobject.RestaurantId
 import com.ilyasse.foodordering.order.application.usecase.createorder.dto.CreateOrderCommand
 import com.ilyasse.foodordering.order.application.port.output.ai.OrderNoteInterpreter
-import com.ilyasse.foodordering.order.application.outbox.payment.PaymentOutbox
 import com.ilyasse.foodordering.order.application.outbox.payment.PaymentRequestPayload
 import com.ilyasse.foodordering.order.application.port.output.persistence.CustomerRepository
 import com.ilyasse.foodordering.order.application.port.output.persistence.OrderRepository
 import com.ilyasse.foodordering.order.application.port.output.persistence.RestaurantRepository
+import com.ilyasse.foodordering.order.application.saga.payment.PaymentSagaStore
 import com.ilyasse.foodordering.order.domain.OrderDomainServiceImpl
 import com.ilyasse.foodordering.order.domain.entity.Order
 import com.ilyasse.foodordering.order.domain.exception.OrderDomainException
-import com.ilyasse.foodordering.outbox.OutboxStatus
-import com.ilyasse.foodordering.saga.SagaStatus
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatExceptionOfType
 import org.junit.jupiter.api.BeforeEach
@@ -47,7 +45,7 @@ class CreateOrderServiceTest {
     private val customerRepository: CustomerRepository = mock()
     private val restaurantRepository: RestaurantRepository = mock()
     private val orderRepository: OrderRepository = mock()
-    private val paymentOutbox: PaymentOutbox = mock()
+    private val paymentSagaStore: PaymentSagaStore = mock()
     private val orderNoteInterpreter: OrderNoteInterpreter = mock()
 
     private val createOrderUseCase: CreateOrderUseCase = CreateOrderService(
@@ -56,7 +54,7 @@ class CreateOrderServiceTest {
             orderRepository = orderRepository,
             customerRepository = customerRepository,
             restaurantRepository = restaurantRepository,
-            paymentOutbox = paymentOutbox,
+            paymentSagaStore = paymentSagaStore,
         ),
         orderNoteInterpreter = orderNoteInterpreter,
     )
@@ -87,7 +85,7 @@ class CreateOrderServiceTest {
         doAnswer {
             savedWhenOutboxSaved += savedOrders.toList()
             Unit
-        }.whenever(paymentOutbox).addRequest(any(), any(), any(), any(), any())
+        }.whenever(paymentSagaStore).start(any(), any(), any())
     }
 
     @Test
@@ -103,13 +101,11 @@ class CreateOrderServiceTest {
     }
 
     @Test
-    fun `saves a STARTED payment outbox message for the order once it is saved`() {
+    fun `starts the saga with the payment request once the order is saved`() {
         createOrderUseCase.createOrder(validOrder())
 
         val payload = argumentCaptor<PaymentRequestPayload>()
-        verify(paymentOutbox).addRequest(
-            payload.capture(), eq(OrderStatus.PENDING), eq(SagaStatus.STARTED), eq(OutboxStatus.STARTED), any()
-        )
+        verify(paymentSagaStore).start(any(), eq(OrderStatus.PENDING), payload.capture())
         assertThat(payload.firstValue.orderId).isEqualTo(savedOrders.single().id.toString())
         assertThat(savedWhenOutboxSaved.single()).containsExactlyElementsOf(savedOrders)
     }
@@ -166,7 +162,7 @@ class CreateOrderServiceTest {
 
         assertThat(response.orderStatus).isEqualTo(OrderStatus.PENDING)
         assertThat(savedOrders.single().preferences).isNull()
-        verify(paymentOutbox).addRequest(any(), any(), any(), any(), any())
+        verify(paymentSagaStore).start(any(), any(), any())
     }
 
     /** An order from the known customer to the known restaurant, with the items given in [block]. */
@@ -187,7 +183,7 @@ class CreateOrderServiceTest {
         assertThatExceptionOfType(OrderDomainException::class.java)
             .isThrownBy { createOrderUseCase.createOrder(command) }
         assertThat(savedOrders).isEmpty()
-        verifyNoInteractions(paymentOutbox)
+        verifyNoInteractions(paymentSagaStore)
     }
 
     /** What a real repository would have stored: the order's state copied at the moment of the save. */

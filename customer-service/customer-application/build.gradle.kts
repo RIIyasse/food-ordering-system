@@ -9,8 +9,6 @@ val mockitoAgent = configurations.create("mockitoAgent")
 dependencies {
     implementation(projects.customerService.customerDomain)
     implementation(projects.common.commonDomain)
-    // Infrastructure module of the included infrastructure build (see settings.gradle.kts).
-    implementation("com.ilyasse.foodordering:outbox") // OutboxStatus, OutboxScheduler, @EnableScheduling
     implementation(libs.springBootStarterValidation) // Jakarta Bean Validation (@Valid, @NotBlank, ...) with Hibernate Validator
     implementation(libs.springTx)                    // @Transactional
     testImplementation(kotlin("test"))

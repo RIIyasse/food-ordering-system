@@ -13,7 +13,7 @@ spec:
   dbname: food_ordering
   name: outbox_publication
   target:
-    # One entry per service that has its outbox_event table. order: PLAN-0004, task 5.
+    # One entry per service: its outbox_event table.
     objects:
       - table:
           schema: customer
@@ -23,6 +23,9 @@ spec:
           name: outbox_event
       - table:
           schema: restaurant
+          name: outbox_event
+      - table:
+          schema: order
           name: outbox_event
   parameters:
     publish: insert # an event is inserted and deleted in one transaction: only the insert is a message

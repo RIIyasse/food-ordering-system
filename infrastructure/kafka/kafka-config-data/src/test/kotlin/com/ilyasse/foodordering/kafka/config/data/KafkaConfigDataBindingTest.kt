@@ -8,12 +8,12 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner
 
 class KafkaConfigDataBindingTest {
 
-    @EnableConfigurationProperties(KafkaConfigData::class, KafkaConsumerConfigData::class, KafkaProducerConfigData::class)
+    @EnableConfigurationProperties(KafkaConfigData::class, KafkaConsumerConfigData::class)
     class Config
 
     private val contextRunner = ApplicationContextRunner()
         .withUserConfiguration(Config::class.java)
-        .withPropertyValues(*KAFKA_CONFIG, *KAFKA_CONSUMER_CONFIG, *KAFKA_PRODUCER_CONFIG)
+        .withPropertyValues(*KAFKA_CONFIG, *KAFKA_CONSUMER_CONFIG)
 
     @Test
     fun `binds the kafka-config properties`() {
@@ -56,30 +56,11 @@ class KafkaConfigDataBindingTest {
     }
 
     @Test
-    fun `binds the kafka-producer-config properties`() {
-        contextRunner.run { context ->
-            assertThat(context.getBean(KafkaProducerConfigData::class.java)).isEqualTo(
-                KafkaProducerConfigData(
-                    keySerializerClass = "org.apache.kafka.common.serialization.StringSerializer",
-                    valueSerializerClass = "io.confluent.kafka.serializers.KafkaAvroSerializer",
-                    compressionType = "snappy",
-                    acks = "all",
-                    batchSize = 16384,
-                    batchSizeBoostFactor = 100,
-                    lingerMs = 5,
-                    requestTimeoutMs = 60000,
-                    retryCount = 5,
-                )
-            )
-        }
-    }
-
-    @Test
     fun `fails at startup when a property is missing`() {
         ApplicationContextRunner()
             .withUserConfiguration(Config::class.java)
             .withPropertyValues(*KAFKA_CONFIG.filterNot { it.startsWith("kafka-config.bootstrap-servers") }.toTypedArray())
-            .withPropertyValues(*KAFKA_CONSUMER_CONFIG, *KAFKA_PRODUCER_CONFIG)
+            .withPropertyValues(*KAFKA_CONSUMER_CONFIG)
             .run { context ->
                 assertThat(context).hasFailed()
                 assertThat(context.startupFailure).isInstanceOf(ConfigurationPropertiesBindException::class.java)
@@ -112,18 +93,6 @@ class KafkaConfigDataBindingTest {
             "kafka-consumer-config.max-poll-records=500",
             "kafka-consumer-config.max-partition-fetch-bytes-default=1048576",
             "kafka-consumer-config.max-partition-fetch-bytes-boost-factor=1",
-        )
-
-        val KAFKA_PRODUCER_CONFIG = arrayOf(
-            "kafka-producer-config.key-serializer-class=org.apache.kafka.common.serialization.StringSerializer",
-            "kafka-producer-config.value-serializer-class=io.confluent.kafka.serializers.KafkaAvroSerializer",
-            "kafka-producer-config.compression-type=snappy",
-            "kafka-producer-config.acks=all",
-            "kafka-producer-config.batch-size=16384",
-            "kafka-producer-config.batch-size-boost-factor=100",
-            "kafka-producer-config.linger-ms=5",
-            "kafka-producer-config.request-timeout-ms=60000",
-            "kafka-producer-config.retry-count=5",
         )
     }
 }

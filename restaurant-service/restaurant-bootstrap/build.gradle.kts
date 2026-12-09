@@ -27,7 +27,7 @@ dependencies {
     testImplementation(libs.testcontainersJunitJupiter)   // starts and stops the container with the test class
     testImplementation(projects.common.commonTest)        // RestartKeepsDataIT
     testImplementation(projects.common.commonDomain)      // OrderApprovalStatus, RestaurantOrderStatus
-    testImplementation("com.ilyasse.foodordering:outbox") // OutboxStatus of the outbox rows, OutboxEventWriter
+    testImplementation("com.ilyasse.foodordering:outbox") // OutboxEventWriter
     testImplementation("com.ilyasse.foodordering:kafka-model") // RestaurantApprovalResponseAvroModel, the value of the responses
     testImplementation(libs.kafkaAvroSerializer)          // reads the responses back (KafkaAvroDeserializer)
     testImplementation("com.ilyasse.foodordering:saga")   // ORDER_SAGA_NAME

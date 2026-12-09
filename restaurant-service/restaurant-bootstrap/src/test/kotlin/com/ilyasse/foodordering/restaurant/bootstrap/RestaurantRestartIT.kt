@@ -10,6 +10,5 @@ class RestaurantRestartIT : RestartKeepsDataIT(
     insertSql = "INSERT INTO restaurant.restaurants(id, name, active) VALUES (?, 'restart_restaurant', TRUE)",
     extraArguments = listOf(
         "--kafka-consumer-config.auto-startup=false",
-        "--restaurant-service.outbox-scheduler-initial-delay=3600000",
     ),
 )

@@ -11,7 +11,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories
 @EntityScan(basePackages = ["com.ilyasse.foodordering.restaurant.adapter.persistence"])
 // Registers the @ConfigurationProperties classes of every module (RestaurantMessagingConfigData, the kafka-config-data classes).
 @ConfigurationPropertiesScan("com.ilyasse.foodordering")
-// Also picks up the outbox module's SchedulerConfig (@EnableScheduling) and the Kafka producer and consumer.
+// Also picks up the outbox module's OutboxEventWriter and the Kafka consumer.
 @SpringBootApplication(scanBasePackages = ["com.ilyasse.foodordering"])
 class RestaurantServiceApplication
 

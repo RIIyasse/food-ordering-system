@@ -10,8 +10,7 @@ dependencies {
     implementation(projects.restaurantService.restaurantDomain)
     implementation(projects.common.commonDomain)
     // Infrastructure modules of the included infrastructure build (see settings.gradle.kts).
-    implementation("com.ilyasse.foodordering:outbox") // OutboxStatus, OutboxScheduler, @EnableScheduling
-    implementation("com.ilyasse.foodordering:saga")   // ORDER_SAGA_NAME, the type of the outbox messages
+    implementation("com.ilyasse.foodordering:saga")   // ORDER_SAGA_NAME, the type of the order_saga rows
     implementation(libs.springBootStarterValidation) // Jakarta Bean Validation (@Valid, @NotNull, ...) with Hibernate Validator
     implementation(libs.springTx)                    // @Transactional
     testImplementation(kotlin("test"))

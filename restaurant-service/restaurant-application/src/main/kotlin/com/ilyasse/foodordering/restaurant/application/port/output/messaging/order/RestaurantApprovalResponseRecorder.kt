@@ -5,7 +5,7 @@ import java.util.UUID
 
 /**
  * Output port: records an approval response for order-service in the caller's transaction, to be sent once it commits
- * (`outbox_event`, read by Debezium). Exists only with `outbox.publisher: cdc` or `cdc-drain`.
+ * (`outbox_event`, read by Debezium).
  */
 interface RestaurantApprovalResponseRecorder {
     fun record(sagaId: UUID, response: RestaurantApprovalResponsePayload)

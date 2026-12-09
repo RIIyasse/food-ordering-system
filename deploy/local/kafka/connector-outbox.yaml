@@ -25,7 +25,7 @@ spec:
     slot.name: outbox_slot # created by Debezium
     publication.name: outbox_publication # created by ../postgresql/publication.yaml
     publication.autocreate.mode: disabled
-    table.include.list: customer.outbox_event,payment.outbox_event,restaurant.outbox_event # order: PLAN-0004, task 5
+    table.include.list: customer.outbox_event,payment.outbox_event,restaurant.outbox_event,order.outbox_event
     snapshot.mode: no_data # the tables are empty: only the WAL matters
     # The services' other tables write WAL too: the heartbeat confirms it even when no event is sent.
     heartbeat.interval.ms: 10000

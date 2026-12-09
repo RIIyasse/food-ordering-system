@@ -79,10 +79,6 @@ environment variables in Kubernetes (Spring's relaxed binding), where the Deploy
 | `KAFKA_CONFIG_SCHEMA_REGISTRY_URL` | all | `http://localhost:8081` |
 | `GROQ_API_KEY` | order-service (secret) | none: set it in the environment, also for `bootRun` |
 | `SPRING_FLYWAY_LOCATIONS` | all, optional | `classpath:db/migration,classpath:db/seed-data` to add the demo rows |
-| `OUTBOX_RELAY_BATCH_SIZE` | all, optional | `50` (the default): rows one relay run claims |
-| `OUTBOX_RELAY_SEND_TIMEOUT` | all, optional | `5s` (the default): how long a run waits for Kafka |
-| `OUTBOX_RELAY_MAX_ATTEMPTS` | all, optional | `10` (the default): sends before a row is `FAILED` |
-| `OUTBOX_PUBLISHER` | customer-service, payment-service, restaurant-service, optional | `relay` (the default): the polling relay sends the events; `cdc`: Debezium does; `cdc-drain`: Debezium sends the new events and the relay the rows still waiting |
 
 The schema and the connection settings (`currentSchema`, `stringtype=unspecified`, ...) stay in each service's
 datasource URL: only the address changes between environments. A missing variable stops the service at startup.
@@ -159,15 +155,12 @@ kubectl get kafkaconnector outbox-connector -n food-ordering -o jsonpath='{.stat
 kubectl logs -n food-ordering connect-connect-0 -f             # Debezium's logs
 ```
 Kafka Connect (pod `connect-connect-0`, 768 MiB of memory) runs the Debezium connector, which sends the rows of the
-`outbox_event` tables to Kafka ([ADR-0004](docs/adr/0004-outbox-cdc-debezium.md)). customer-service writes its events there
-(`OUTBOX_PUBLISHER=cdc` in `deploy/overlays/local`); the three other services still use their polling relays.
+`outbox_event` tables to Kafka ([ADR-0004](docs/adr/0004-outbox-cdc-debezium.md)). Every service writes its events
+there; no service sends to Kafka itself. A service starts only when the Schema Registry accepts the schemas of its events.
 
-On a cluster where customer-service ran with the relay, switch in two steps, with the connector `READY`. First
-`OUTBOX_PUBLISHER=cdc-drain`: Debezium sends the new events, and the relay the rows still waiting. Then `cdc`, once this
-returns 0:
-```
-kubectl exec -n food-ordering food-ordering-db-1 -- psql -d food_ordering -tc "SELECT count(*) FROM customer.customer_outbox WHERE outbox_status = 'STARTED'"
-```
+The services had polling relays before, with their own outbox tables. The migrations drop these tables: on a cluster
+that ran the relays, the events still waiting there are not sent, and the orders whose saga was open stop where they
+are. Recreate the cluster (`deploy/local/down.sh`, then `up.sh`) for a clean start.
 
 
 This project uses [Gradle](https://gradle.org/).
