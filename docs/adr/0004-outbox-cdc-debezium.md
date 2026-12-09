@@ -5,7 +5,7 @@ status: proposed
 services: [customer-service, order-service, payment-service, restaurant-service]
 plan: ../plans/0004-outbox-cdc-debezium.md
 created: 2026-12-06
-updated: 2026-12-06
+updated: 2026-12-09
 supersedes: —
 superseded-by: —
 ---
@@ -38,7 +38,10 @@ Constraints:
 - The topics carry Avro records registered in the Confluent Schema Registry. The consumers must not change.
 - The local cluster runs Strimzi and CloudNativePG (ADR-0003). The first GKE deployment must stay cheap.
 - Today the four services share one PostgreSQL instance (ADR-0003, rule 5). Later each service gets its own database.
-- Migrations must work with the previous release's code (rolling updates).
+- No real users yet, and the data can be recreated: the switch is a clean cut, not a rolling update. The relays, their
+  tables and their code are removed in the change that moves to Debezium; no release runs both, and the migrations
+  do not have to work with the previous release's code. (Changed on 2026-12-09: the first plan kept both behind a
+  feature flag, which was too much code for this project. See PLAN-0004, notes.)
 
 ## Decision
 

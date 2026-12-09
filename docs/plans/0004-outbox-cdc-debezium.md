@@ -1,13 +1,13 @@
 ---
 id: PLAN-0004
-title: Publish the outbox events with Debezium, service by service, then remove the polling relays
+title: Publish the outbox events with Debezium and remove the polling relays
 implements: ../adr/0004-outbox-cdc-debezium.md
 status: in-progress
 created: 2026-12-06
 updated: 2026-12-09
 ---
 
-# PLAN-0004: Publish the outbox events with Debezium, then remove the polling relays
+# PLAN-0004: Publish the outbox events with Debezium and remove the polling relays
 
 Implements [ADR-0004](../adr/0004-outbox-cdc-debezium.md). How it works: [docs/outbox-cdc.md](../outbox-cdc.md).
 
@@ -55,7 +55,8 @@ the saga state, with no flag and no period where both run.
 - [x] Register the schemas at startup (one registration per schema, declared as an `OutboxEventSchema` bean) so that a
       write never waits for a first registration. The writer's serializer has `auto.register.schemas: false`.
 - [x] Feature flag `outbox.publisher: relay | cdc-drain | cdc` (default `relay`). With `cdc`, the use case writes to
-      `outbox_event` and the relay and cleaner beans are not created. `cdc-drain`: see the notes.
+      `outbox_event` and the relay and cleaner beans are not created. `cdc-drain`: see the notes. Removed in task 7,
+      with the relays.
 
 #### 4. Switch and check
 - [x] Integration test with Testcontainers (PostgreSQL with `wal_level=logical`, Kafka, Schema Registry, Debezium
