@@ -13,6 +13,8 @@ interface OrderOutboxJpaRepository : JpaRepository<OrderOutboxEntity, UUID> {
 
     fun findByTypeAndSagaIdAndOutboxStatus(type: String, sagaId: UUID, outboxStatus: OutboxStatus): OrderOutboxEntity?
 
+    fun findFirstByTypeAndSagaIdOrderByCreatedAt(type: String, sagaId: UUID): OrderOutboxEntity?
+
     fun deleteByTypeAndOutboxStatus(type: String, outboxStatus: OutboxStatus)
 
     /**

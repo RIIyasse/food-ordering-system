@@ -1,5 +1,6 @@
 package com.ilyasse.foodordering.restaurant.application.outbox.order
 
+import com.ilyasse.foodordering.outbox.ConditionalOnOutboxRelay
 import com.ilyasse.foodordering.outbox.OutboxScheduler
 import com.ilyasse.foodordering.outbox.OutboxStatus
 import org.slf4j.LoggerFactory
@@ -8,6 +9,7 @@ import org.springframework.stereotype.Component
 
 /** Deletes, every midnight, the order outbox rows already sent (COMPLETED). */
 @Component
+@ConditionalOnOutboxRelay
 class OrderOutboxCleaner(private val orderOutbox: OrderOutbox) : OutboxScheduler {
 
     private val logger = LoggerFactory.getLogger(javaClass)

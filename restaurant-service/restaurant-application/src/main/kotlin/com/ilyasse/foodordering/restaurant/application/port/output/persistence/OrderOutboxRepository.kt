@@ -8,6 +8,8 @@ interface OrderOutboxRepository {
     fun save(orderOutboxMessage: OrderOutboxMessage): OrderOutboxMessage
     fun findByTypeAndOutboxStatus(type: String, outboxStatus: OutboxStatus): List<OrderOutboxMessage>
     fun findByTypeAndSagaIdAndOutboxStatus(type: String, sagaId: UUID, outboxStatus: OutboxStatus): OrderOutboxMessage?
+    /** The oldest row of [type] for the saga [sagaId], whatever its outbox status. */
+    fun findFirstByTypeAndSagaId(type: String, sagaId: UUID): OrderOutboxMessage?
     fun deleteByTypeAndOutboxStatus(type: String, outboxStatus: OutboxStatus)
 
     /**

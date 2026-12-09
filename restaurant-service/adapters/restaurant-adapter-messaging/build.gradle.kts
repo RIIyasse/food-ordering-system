@@ -11,7 +11,7 @@ dependencies {
     implementation("com.ilyasse.foodordering:kafka-producer")
     implementation("com.ilyasse.foodordering:kafka-consumer")
     implementation("com.ilyasse.foodordering:kafka-model") // Avro classes (RestaurantApprovalRequestAvroModel, ...)
-    implementation("com.ilyasse.foodordering:outbox")      // OutboxStatus given to the publisher's callback
+    implementation("com.ilyasse.foodordering:outbox")      // OutboxStatus given to the publisher's callback, OutboxEventWriter
     implementation(libs.springBootStarter)                  // @ConfigurationProperties for RestaurantMessagingConfigData
     implementation(libs.springTx)                           // DataAccessException, caught by the request listener
 }

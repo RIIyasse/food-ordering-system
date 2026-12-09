@@ -20,6 +20,11 @@ logging:
   level:
     com.ilyasse.foodordering: DEBUG
 
+outbox:
+  # Who sends the approval responses (ADR-0004): relay (the polling relay), cdc (Debezium), or cdc-drain between the
+  # two: Debezium sends the new responses while the relay empties order_outbox.
+  publisher: relay
+
 restaurant-service:
   restaurant-approval-request-topic-name: restaurant-approval-request
   restaurant-approval-response-topic-name: restaurant-approval-response

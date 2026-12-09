@@ -74,13 +74,15 @@ Expand and contract, because the migrations must work with the previous release:
       and `restaurant_approval_saga` with the saga columns (`id`, `saga_id`, `type`, `saga_status`, `order_status`,
       `version`, `created_at`); copy the open sagas. Same for payment-service (`payment_status`) and
       restaurant-service (`approval_status`).
-      Payment-service done: `V3__order_saga_and_outbox_event.sql`, table `payment.order_saga` (see the notes).
+      Payment-service and restaurant-service done: `V3__order_saga_and_outbox_event.sql`, tables
+      `payment.order_saga` and `restaurant.order_saga` (see the notes).
 - [ ] The saga steps and the request handlers write the saga state to the new tables and the message to
-      `outbox_event` (via `OutboxEventWriter`) when the flag is `cdc`. Payment-service done (`OrderSagaOutbox`). A compensation writes a new refund event; it no
+      `outbox_event` (via `OutboxEventWriter`) when the flag is `cdc`. Payment-service and restaurant-service done
+      (`OrderSagaOutbox`). A compensation writes a new refund event; it no
       longer rewrites the payload of an existing row.
 - [ ] The idempotency checks read the saga tables (`saga_status`, `payment_status`, `approval_status`), not
-      `outbox_status`. Payment-service done.
-- [ ] Add the three `outbox_event` tables to the publication and to `table.include.list`. Payment-service's added.
+      `outbox_status`. Payment-service and restaurant-service done.
+- [ ] Add the three `outbox_event` tables to the publication and to `table.include.list`. Payment-service's and restaurant-service's added.
 
 #### 6. Tests
 - [ ] `OrderSagaTest` and the saga steps' tests on the new tables.
@@ -172,7 +174,10 @@ Decisions or findings made while implementing go here.
   With `relay`, the check of `order_outbox` is unchanged (`COMPLETED` only), plus `order_saga`.
 - Task 5, payment-service, for phase 3: `order_outbox` rows written after `V3` are not in `order_saga`. The migration
   that drops `order_outbox` copies them first.
-- Task 5, payment-service, open: not yet checked on kind. A cluster that already runs must apply the new
+- Task 5, restaurant-service: the same as payment-service, with one response per saga (one approval step): the lookups
+  and the unique index of `restaurant.order_saga` are `(type, saga_id)`, without `approval_status`. `V3` copies the
+  oldest `order_outbox` row of each saga.
+- Task 5, payment-service and restaurant-service, open: not yet checked on kind. A cluster that already runs must apply the new
   `outbox_publication` table and the new `table.include.list` without recreating the slot; check that CloudNativePG
   alters the publication in place.
 - For task 6: `OrderSagaConcurrencyTest`, "an approval response handled twice", can fail on a loaded machine. The step reads

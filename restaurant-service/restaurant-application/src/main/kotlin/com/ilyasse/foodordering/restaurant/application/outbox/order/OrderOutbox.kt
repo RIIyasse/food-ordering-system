@@ -2,7 +2,9 @@ package com.ilyasse.foodordering.restaurant.application.outbox.order
 
 import com.ilyasse.foodordering.common.domain.valueobject.OrderApprovalStatus
 import com.ilyasse.foodordering.outbox.OutboxStatus
+import com.ilyasse.foodordering.restaurant.application.port.output.messaging.order.RestaurantApprovalResponsePublisher
 import com.ilyasse.foodordering.restaurant.application.port.output.persistence.OrderOutboxRepository
+import com.ilyasse.foodordering.restaurant.application.port.output.persistence.OrderSagaRepository
 import com.ilyasse.foodordering.saga.SagaConstants.ORDER_SAGA_NAME
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
@@ -12,16 +14,54 @@ import java.util.UUID
 import kotlin.time.Clock
 import kotlin.time.toKotlinInstant
 
-/** The order outbox: the approval responses waiting to be sent to order-service. */
+/**
+ * The order outbox: the approval responses waiting for the relay to send them to order-service. With
+ * `outbox.publisher: cdc` or `cdc-drain`, [OrderSagaOutbox] takes its place in the use case; the relay still reads the
+ * rows from here until none is left (ADR-0004).
+ */
 @Component
-class OrderOutbox(private val orderOutboxRepository: OrderOutboxRepository) {
+class OrderOutbox(
+    private val orderOutboxRepository: OrderOutboxRepository,
+    private val orderSagaRepository: OrderSagaRepository,
+    private val restaurantApprovalResponsePublisher: RestaurantApprovalResponsePublisher,
+) : ApprovalResponseOutbox {
 
     private val logger = LoggerFactory.getLogger(javaClass)
 
-    /** The response of the saga [sagaId], if it was already sent. A saga has one approval step, so one response. */
+    /**
+     * A response sent by the relay, or given by an instance that writes to order_saga: while the flag changes, both
+     * kinds of instance run, and a request delivered again can reach either one.
+     */
     @Transactional(readOnly = true)
-    fun findSentBySagaId(sagaId: UUID): OrderOutboxMessage? =
-        orderOutboxRepository.findByTypeAndSagaIdAndOutboxStatus(ORDER_SAGA_NAME, sagaId, OutboxStatus.COMPLETED)
+    override fun findResponse(sagaId: UUID): RestaurantApprovalResponsePayload? =
+        orderSagaRepository.findByTypeAndSagaId(ORDER_SAGA_NAME, sagaId)?.response
+            ?: orderOutboxRepository.findByTypeAndSagaIdAndOutboxStatus(ORDER_SAGA_NAME, sagaId, OutboxStatus.COMPLETED)?.payload
+
+    /** Adds a STARTED row carrying [response], for the relay. */
+    @Transactional
+    override fun add(sagaId: UUID, response: RestaurantApprovalResponsePayload) =
+        addResponse(response, response.orderApprovalStatus, OutboxStatus.STARTED, sagaId)
+
+    /** Sends [response] straight to Kafka. It was given once already: a failure of this send is only logged. */
+    override fun resend(sagaId: UUID, response: RestaurantApprovalResponsePayload) {
+        restaurantApprovalResponsePublisher.publish(
+            OrderOutboxMessage(
+                id = UUID.randomUUID(),
+                sagaId = sagaId,
+                createdAt = response.createdAt.toKotlinInstant(),
+                processedAt = null,
+                type = ORDER_SAGA_NAME,
+                payload = response,
+                approvalStatus = response.orderApprovalStatus,
+                outboxStatus = OutboxStatus.COMPLETED,
+            )
+        )
+    }
+
+    /** The oldest row of the saga [sagaId], whatever its outbox status. */
+    @Transactional(readOnly = true)
+    fun findBySagaId(sagaId: UUID): OrderOutboxMessage? =
+        orderOutboxRepository.findFirstByTypeAndSagaId(ORDER_SAGA_NAME, sagaId)
 
     @Transactional(readOnly = true)
     fun findByOutboxStatus(outboxStatus: OutboxStatus): List<OrderOutboxMessage> =
