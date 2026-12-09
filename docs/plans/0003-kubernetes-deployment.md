@@ -4,7 +4,7 @@ title: Run the services on local Kubernetes (kind), then deploy them to GKE
 implements: ../adr/0003-kubernetes-deployment.md
 status: in-progress
 created: 2026-12-01
-updated: 2026-12-04
+updated: 2026-12-09
 ---
 
 # PLAN-0003: Run the services on local Kubernetes, then on GKE
@@ -171,6 +171,12 @@ Cheapest setup for now (see notes, 2026-12-04): one GKE Autopilot cluster on Spo
 - [ ] Secrets with `deploy/local/create-secrets.sh` (it uses the current context), not Secret Manager.
 - [ ] Platform: `deploy/local/postgresql` and `deploy/local/kafka` through a `deploy/gcp` kustomization that patches
       them (Spot pods, resource requests). Move them to a shared folder if the patches get large.
+- [ ] Kafka Connect and the outbox connector as on kind (ADR-0004), applied after the publication like `up.sh` does;
+      measure the added cost.
+- [ ] WAL size: lower `max_wal_size` or enlarge the PostgreSQL volume, so the WAL kept by the slot cannot fill the
+      disk (PLAN-0004, notes on task 1: today `max_wal_size` is 1 GB, as large as the volume).
+- [ ] Failover slots (`slot.failover: true` in the connector, CloudNativePG replica slot sync) before the database
+      has more than one instance; until then a failover loses the slot.
 - [ ] `deploy/gcp/down.sh`: delete the cluster, then check that no disk or load balancer is left
       (`gcloud compute disks list`, `gcloud compute forwarding-rules list`): they are billed on their own.
 
@@ -195,8 +201,9 @@ Cheapest setup for now (see notes, 2026-12-04): one GKE Autopilot cluster on Spo
 - [ ] Deploy with `kubectl apply -k deploy/overlays/gcp`.
 
 #### 11. Observability
-- [ ] Micrometer metrics to Cloud Monitoring; JSON logs to Cloud Logging, searchable by saga id.
-- [ ] Alerts: outbox rows `STARTED` for more than a minute or `FAILED`, consumer lag, 5xx rate.
+- [ ] Metrics, logs and alerts: see [ADR-0005](../adr/0005-observability.md) and
+      [PLAN-0005](0005-observability.md). The alert on outbox rows `STARTED` or `FAILED` is gone with the relays
+      (ADR-0004).
 
 #### 12. Later: managed and reproducible (when the cost is worth it)
 - [ ] Terraform (`deploy/terraform`, state in a GCS bucket) for the project, network, cluster, registry and IAM.

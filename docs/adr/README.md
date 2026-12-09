@@ -11,6 +11,7 @@ The work needed to implement it lives in a plan with the same number in [`../pla
 | [ADR-0002](0002-order-status-history.md) | Record every status change of an order in an order history table owned by order-service | proposed | order-service | [PLAN-0002](../plans/0002-order-status-history.md) — todo |
 | [ADR-0003](0003-kubernetes-deployment.md) | Run the services on Kubernetes, locally on kind and in production on GKE, from one set of Kustomize manifests | accepted | customer-service, order-service, payment-service, restaurant-service | [PLAN-0003](../plans/0003-kubernetes-deployment.md) — in-progress |
 | [ADR-0004](0004-outbox-cdc-debezium.md) | Publish the outbox events with change data capture (Debezium) instead of polling relays | proposed | customer-service, order-service, payment-service, restaurant-service | [PLAN-0004](../plans/0004-outbox-cdc-debezium.md) — in-progress |
+| [ADR-0005](0005-observability.md) | Observe the system on GKE with Google Cloud Managed Service for Prometheus, Cloud Logging and Cloud Monitoring alerts sent by email | proposed | customer-service, order-service, payment-service, restaurant-service | [PLAN-0005](../plans/0005-observability.md) — todo |
 
 ## Conventions
 

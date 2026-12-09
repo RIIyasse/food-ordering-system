@@ -101,15 +101,13 @@ the saga state, with no flag and no period where both run.
       `V4`, order `V4`). No copy: the events still waiting are not sent.
 - [x] README: remove `OUTBOX_RELAY_*` and `OUTBOX_PUBLISHER` from "Configuration"; the local overlay sets no flag.
 
-#### 9. Operations
-- [ ] Alerts: connector or task not `RUNNING`; slot lag (`pg_wal_lsn_diff(pg_current_wal_lsn(),
-      confirmed_flush_lsn)`) above a threshold; slot `wal_status` = `lost`.
-- [ ] Runbook in docs/outbox-cdc.md: restart a failed task; recreate a lost slot; replay events.
-- [ ] Failover: enable failover slots (`slot.failover: true` in Debezium, CloudNativePG replica slot sync) before the
-      production database has more than one instance.
-- [ ] `overlays/gcp`: Connect and connector like local; measure the added cost.
+#### 9. Documentation and closing
 - [x] Update docs/saga.md, docs/order-service-flows.md and docs/outbox-cdc.md.
 - [ ] ADR index status.
+
+The alerts and the runbook moved to [PLAN-0005](0005-observability.md) (ADR-0005); the failover slots, the WAL size
+and the GKE deployment of Kafka Connect moved to [PLAN-0003](0003-kubernetes-deployment.md), tasks 8 and 9 (notes,
+2026-12-09).
 
 ## Notes
 
@@ -163,6 +161,9 @@ Decisions or findings made while implementing go here.
 - Task 4, open: an event written before the slot exists is never sent (`snapshot.mode: no_data`). On a new cluster,
   `up.sh` starts the connector after the services: create no customer before it prints "Ready". On GKE, deploy with
   `relay` first, and switch once the connector is `READY`.
+- 2026-12-09, task 9 split: operating Debezium on GKE is not needed to finish this plan on kind. The alerts and the
+  runbook belong to observability (ADR-0005, PLAN-0005); the failover slots, the WAL size and Kafka Connect on GKE
+  belong to the GKE deployment (PLAN-0003).
 - 2026-12-09, clean cut instead of expand and contract: keeping the relay and Debezium side by side behind
   `outbox.publisher` (the `cdc-drain` step, and in order-service sagas that stay in the table they started in) was too
   much code for a project with no real users. The relays, the flag and the old tables are removed at once; the

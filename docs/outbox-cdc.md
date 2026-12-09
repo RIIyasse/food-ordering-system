@@ -5,7 +5,7 @@ before.
 Decision: [ADR-0004](adr/0004-outbox-cdc-debezium.md). Work: [PLAN-0004](plans/0004-outbox-cdc-debezium.md).
 
 > Status: **in use** by the four services. The polling relays, their tables and their settings are removed
-> (PLAN-0004, 2026-12-09). Open: alerts, runbook, failover slots and GKE (PLAN-0004, task 9).
+> (PLAN-0004, 2026-12-09). Open: alerts and runbook (PLAN-0005), failover slots and GKE (PLAN-0003).
 
 ## Why an outbox
 
@@ -185,4 +185,4 @@ relay code.
   FROM pg_replication_slots;
   ```
 - **`wal_status = lost`:** the slot passed `max_slot_wal_keep_size`. The events in the lost WAL were not sent.
-  Recreate the slot, then replay these events from the services' data (runbook: PLAN-0004, task 9).
+  Recreate the slot, then replay these events from the services' data (runbook: PLAN-0005, task 5).
