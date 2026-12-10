@@ -9,8 +9,8 @@ import com.ilyasse.foodordering.common.domain.valueobject.PaymentStatus
 import com.ilyasse.foodordering.common.domain.valueobject.RestaurantId
 import com.ilyasse.foodordering.order.application.outbox.payment.PaymentRequestPayload
 import com.ilyasse.foodordering.order.application.outbox.restaurantapproval.RestaurantApprovalRequestPayload
-import com.ilyasse.foodordering.order.application.port.output.messaging.payment.PaymentRequestRecorder
-import com.ilyasse.foodordering.order.application.port.output.messaging.restaurantapproval.RestaurantApprovalRequestRecorder
+import com.ilyasse.foodordering.order.application.port.output.messaging.payment.PaymentRequestPublisher
+import com.ilyasse.foodordering.order.application.port.output.messaging.restaurantapproval.RestaurantApprovalRequestPublisher
 import com.ilyasse.foodordering.order.application.port.output.persistence.OrderRepository
 import com.ilyasse.foodordering.order.application.port.output.persistence.PaymentSagaRepository
 import com.ilyasse.foodordering.order.application.port.output.persistence.RestaurantApprovalSagaRepository
@@ -52,14 +52,14 @@ class OrderSagaTest {
 
     private val paymentSagaStore = PaymentSagaStore(
         paymentSagaTable.asPaymentRepository(),
-        object : PaymentRequestRecorder {
-            override fun record(sagaId: UUID, request: PaymentRequestPayload) { paymentEvents += sagaId to request }
+        object : PaymentRequestPublisher {
+            override fun publish(sagaId: UUID, request: PaymentRequestPayload) { paymentEvents += sagaId to request }
         },
     )
     private val approvalSagaStore = RestaurantApprovalSagaStore(
         approvalSagaTable.asApprovalRepository(),
-        object : RestaurantApprovalRequestRecorder {
-            override fun record(sagaId: UUID, request: RestaurantApprovalRequestPayload) { approvalEvents += sagaId to request }
+        object : RestaurantApprovalRequestPublisher {
+            override fun publish(sagaId: UUID, request: RestaurantApprovalRequestPayload) { approvalEvents += sagaId to request }
         },
     )
     private val paymentSagaStep = PaymentSagaStep(OrderDomainServiceImpl(), orderRepository, paymentSagaStore, approvalSagaStore)

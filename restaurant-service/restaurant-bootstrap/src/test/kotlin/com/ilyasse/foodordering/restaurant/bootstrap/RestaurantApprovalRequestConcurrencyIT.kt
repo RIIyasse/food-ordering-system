@@ -3,7 +3,7 @@ package com.ilyasse.foodordering.restaurant.bootstrap
 import com.ilyasse.foodordering.common.domain.valueobject.OrderApprovalStatus
 import com.ilyasse.foodordering.common.domain.valueobject.RestaurantOrderStatus
 import com.ilyasse.foodordering.common.test.NoKafka
-import com.ilyasse.foodordering.restaurant.application.port.output.messaging.order.RestaurantApprovalResponseRecorder
+import com.ilyasse.foodordering.restaurant.application.port.output.messaging.order.RestaurantApprovalResponsePublisher
 import com.ilyasse.foodordering.restaurant.application.port.output.persistence.RestaurantRepository
 import com.ilyasse.foodordering.restaurant.application.usecase.restaurantapproval.HandleRestaurantApprovalRequestUseCase
 import com.ilyasse.foodordering.restaurant.application.usecase.restaurantapproval.dto.ProductDTO
@@ -78,7 +78,7 @@ class RestaurantApprovalRequestConcurrencyIT {
 
     // A spy, so the tests can see the responses sent again.
     @MockitoSpyBean
-    private lateinit var restaurantApprovalResponseRecorder: RestaurantApprovalResponseRecorder
+    private lateinit var restaurantApprovalResponsePublisher: RestaurantApprovalResponsePublisher
 
     // A new saga and order for each test: the rows of one test never match another one's.
     private val sagaId = UUID.randomUUID()
@@ -149,7 +149,7 @@ class RestaurantApprovalRequestConcurrencyIT {
 
             assertThat(approvalStatuses()).isEmpty()
             assertThat(responses()).isEmpty()
-            verify(restaurantApprovalResponseRecorder, never()).record(any(), any())
+            verify(restaurantApprovalResponsePublisher, never()).publish(any(), any())
         }
     }
 
@@ -165,7 +165,7 @@ class RestaurantApprovalRequestConcurrencyIT {
             handleRestaurantApprovalRequestUseCase.approveOrder(approvalRequest())
 
             // The response already given goes out again: order-service may have missed it.
-            verify(restaurantApprovalResponseRecorder, times(2)).record(eq(sagaId), any())
+            verify(restaurantApprovalResponsePublisher, times(2)).publish(eq(sagaId), any())
             assertDecidedOnce(OrderApprovalStatus.APPROVED)
         }
 

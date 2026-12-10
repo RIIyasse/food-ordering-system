@@ -7,7 +7,7 @@ import com.ilyasse.foodordering.common.domain.valueobject.PaymentOrderStatus
 import com.ilyasse.foodordering.common.domain.valueobject.PaymentStatus
 import com.ilyasse.foodordering.payment.application.outbox.order.OrderSagaOutbox
 import com.ilyasse.foodordering.payment.application.outbox.order.PaymentResponsePayload
-import com.ilyasse.foodordering.payment.application.port.output.messaging.order.PaymentResponseRecorder
+import com.ilyasse.foodordering.payment.application.port.output.messaging.order.PaymentResponsePublisher
 import com.ilyasse.foodordering.payment.application.port.output.persistence.CreditEntryRepository
 import com.ilyasse.foodordering.payment.application.port.output.persistence.CreditHistoryRepository
 import com.ilyasse.foodordering.payment.application.port.output.persistence.OrderSagaRepository
@@ -39,21 +39,21 @@ import kotlin.time.Clock
 
 /**
  * Tests a payment request from the input port to what reaches the output ports. The domain and [OrderSagaOutbox] are
- * the real ones; only the repositories and the recorder are mocks.
+ * the real ones; only the repositories and the publisher are mocks.
  */
 class HandlePaymentRequestServiceTest {
     private val paymentRepository: PaymentRepository = mock()
     private val creditEntryRepository: CreditEntryRepository = mock()
     private val creditHistoryRepository: CreditHistoryRepository = mock()
     private val orderSagaRepository: OrderSagaRepository = mock()
-    private val recorder: PaymentResponseRecorder = mock()
+    private val publisher: PaymentResponsePublisher = mock()
 
     private val handlePaymentRequestService = HandlePaymentRequestService(
         paymentDomainService = PaymentDomainServiceImpl(),
         paymentRepository = paymentRepository,
         creditEntryRepository = creditEntryRepository,
         creditHistoryRepository = creditHistoryRepository,
-        orderSagaOutbox = OrderSagaOutbox(orderSagaRepository, recorder),
+        orderSagaOutbox = OrderSagaOutbox(orderSagaRepository, publisher),
     )
 
     private val customerId = CustomerId.new()
@@ -73,7 +73,7 @@ class HandlePaymentRequestServiceTest {
     }
 
     @Test
-    fun `saves the payment, the new credit and the response in order_saga, and records its message`() {
+    fun `saves the payment, the new credit and the response in order_saga, and publishes its message`() {
         val request = paymentRequest(price = "100.00")
 
         handlePaymentRequestService.completePayment(request)
@@ -93,7 +93,7 @@ class HandlePaymentRequestServiceTest {
         assertThat(saga.paymentStatus).isEqualTo(PaymentStatus.COMPLETED)
         assertThat(saga.response.paymentId).isEqualTo(payment.id.value)
         assertThat(saga.response.price).isEqualByComparingTo("100.00")
-        verify(recorder).record(request.sagaId, saga.response)
+        verify(publisher).publish(request.sagaId, saga.response)
     }
 
     @Test
@@ -109,7 +109,7 @@ class HandlePaymentRequestServiceTest {
     }
 
     @Test
-    fun `records the response again instead of paying twice when the request was already answered`() {
+    fun `publishes the response again instead of paying twice when the request was already answered`() {
         val request = paymentRequest(price = "100.00")
         val response = response(request)
         whenever(orderSagaRepository.findByTypeAndSagaIdAndPaymentStatus(ORDER_SAGA_NAME, request.sagaId, PaymentStatus.COMPLETED))
@@ -117,7 +117,7 @@ class HandlePaymentRequestServiceTest {
 
         handlePaymentRequestService.completePayment(request)
 
-        verify(recorder).record(eq(request.sagaId), eq(response))
+        verify(publisher).publish(eq(request.sagaId), eq(response))
         verify(paymentRepository, never()).save(any())
         verify(orderSagaRepository, never()).save(any())
     }
@@ -143,7 +143,7 @@ class HandlePaymentRequestServiceTest {
         assertThatExceptionOfType(PaymentNotFoundException::class.java)
             .isThrownBy { handlePaymentRequestService.cancelPayment(request) }
         verify(orderSagaRepository, never()).save(any())
-        verify(recorder, never()).record(any(), any())
+        verify(publisher, never()).publish(any(), any())
     }
 
     private fun response(request: PaymentRequest) = PaymentResponsePayload(

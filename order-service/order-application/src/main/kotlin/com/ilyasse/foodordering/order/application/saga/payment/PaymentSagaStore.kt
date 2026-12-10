@@ -2,7 +2,7 @@ package com.ilyasse.foodordering.order.application.saga.payment
 
 import com.ilyasse.foodordering.common.domain.valueobject.OrderStatus
 import com.ilyasse.foodordering.order.application.outbox.payment.PaymentRequestPayload
-import com.ilyasse.foodordering.order.application.port.output.messaging.payment.PaymentRequestRecorder
+import com.ilyasse.foodordering.order.application.port.output.messaging.payment.PaymentRequestPublisher
 import com.ilyasse.foodordering.order.application.port.output.persistence.PaymentSagaRepository
 import com.ilyasse.foodordering.order.domain.entity.Order
 import com.ilyasse.foodordering.saga.SagaConstants.ORDER_SAGA_NAME
@@ -20,7 +20,7 @@ import java.util.UUID
 @Component
 class PaymentSagaStore(
     private val paymentSagaRepository: PaymentSagaRepository,
-    private val paymentRequestRecorder: PaymentRequestRecorder,
+    private val paymentRequestPublisher: PaymentRequestPublisher,
 ) {
 
     /** The payment step of the saga [sagaId], if it is in one of [sagaStatus]. */
@@ -41,7 +41,7 @@ class PaymentSagaStore(
                 createdAt = ZonedDateTime.now(ZoneOffset.UTC),
             )
         )
-        paymentRequestRecorder.record(sagaId, request)
+        paymentRequestPublisher.publish(sagaId, request)
     }
 
     /**
@@ -57,6 +57,6 @@ class PaymentSagaStore(
     @Transactional
     fun moveAndRequest(paymentStep: PaymentSaga, order: Order, sagaStatus: SagaStatus, request: PaymentRequestPayload) {
         move(paymentStep, order, sagaStatus)
-        paymentRequestRecorder.record(paymentStep.sagaId, request)
+        paymentRequestPublisher.publish(paymentStep.sagaId, request)
     }
 }

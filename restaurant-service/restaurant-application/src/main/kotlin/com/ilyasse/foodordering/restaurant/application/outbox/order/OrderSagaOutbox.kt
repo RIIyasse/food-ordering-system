@@ -1,6 +1,6 @@
 package com.ilyasse.foodordering.restaurant.application.outbox.order
 
-import com.ilyasse.foodordering.restaurant.application.port.output.messaging.order.RestaurantApprovalResponseRecorder
+import com.ilyasse.foodordering.restaurant.application.port.output.messaging.order.RestaurantApprovalResponsePublisher
 import com.ilyasse.foodordering.restaurant.application.port.output.persistence.OrderSagaRepository
 import com.ilyasse.foodordering.restaurant.application.saga.OrderSaga
 import com.ilyasse.foodordering.saga.SagaConstants.ORDER_SAGA_NAME
@@ -17,7 +17,7 @@ import kotlin.time.toKotlinInstant
 @Component
 class OrderSagaOutbox(
     private val orderSagaRepository: OrderSagaRepository,
-    private val restaurantApprovalResponseRecorder: RestaurantApprovalResponseRecorder,
+    private val restaurantApprovalResponsePublisher: RestaurantApprovalResponsePublisher,
 ) {
 
     private val logger = LoggerFactory.getLogger(javaClass)
@@ -43,12 +43,12 @@ class OrderSagaOutbox(
                 createdAt = response.createdAt.toKotlinInstant(),
             )
         )
-        restaurantApprovalResponseRecorder.record(sagaId, response)
+        restaurantApprovalResponsePublisher.publish(sagaId, response)
         logger.info("OrderSaga saved with id: {} and approval status: {}", orderSaga.id, orderSaga.approvalStatus)
     }
 
     /** Sends again a [response] already given (order-service may have missed it): a new event with the same response. */
     @Transactional
     fun resend(sagaId: UUID, response: RestaurantApprovalResponsePayload) =
-        restaurantApprovalResponseRecorder.record(sagaId, response)
+        restaurantApprovalResponsePublisher.publish(sagaId, response)
 }

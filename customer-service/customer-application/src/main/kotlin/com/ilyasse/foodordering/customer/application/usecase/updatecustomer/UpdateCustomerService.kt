@@ -4,7 +4,7 @@ import com.ilyasse.foodordering.common.domain.result.Result
 import com.ilyasse.foodordering.common.domain.valueobject.CustomerId
 import com.ilyasse.foodordering.customer.application.error.CustomerError
 import com.ilyasse.foodordering.customer.application.outbox.toCustomerEventPayload
-import com.ilyasse.foodordering.customer.application.port.output.messaging.CustomerEventRecorder
+import com.ilyasse.foodordering.customer.application.port.output.messaging.CustomerEventPublisher
 import com.ilyasse.foodordering.customer.application.port.output.persistence.CustomerRepository
 import com.ilyasse.foodordering.customer.application.usecase.updatecustomer.dto.UpdateCustomerCommand
 import org.slf4j.LoggerFactory
@@ -17,7 +17,7 @@ import org.springframework.validation.annotation.Validated
 @Validated // applies the @Valid constraints declared on UpdateCustomerUseCase
 internal class UpdateCustomerService(
     private val customerRepository: CustomerRepository,
-    private val customerEventRecorder: CustomerEventRecorder,
+    private val customerEventPublisher: CustomerEventPublisher,
 ) : UpdateCustomerUseCase {
 
     private val logger = LoggerFactory.getLogger(javaClass)
@@ -28,7 +28,7 @@ internal class UpdateCustomerService(
         val customer = customerRepository.findById(customerId) ?: return customerNotFound(customerId)
         val customerUpdatedEvent = with(updateCustomerCommand) { customer.update(username, firstName, lastName) }
         customerRepository.save(customer)
-        customerEventRecorder.record(customerUpdatedEvent.toCustomerEventPayload())
+        customerEventPublisher.publish(customerUpdatedEvent.toCustomerEventPayload())
         logger.info("Customer with id {} is updated", customerId.value)
         return Result.Ok(Unit)
     }

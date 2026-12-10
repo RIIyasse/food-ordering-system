@@ -30,7 +30,7 @@ the scenarios and the saga rows.
 | **Saga row** | The state of one saga step: one row of `payment_saga` or `restaurant_approval_saga`, with its saga status and the order status. | the order |
 | **Saga status** | Where the **saga** is: `STARTED → PROCESSING → SUCCEEDED`, or `→ COMPENSATING → COMPENSATED`, or `FAILED`. | order status |
 | **Outbox event** | One row of `outbox_event`: a request as its final Avro bytes, for Debezium to send. It is inserted and deleted in the same transaction, so the table stays empty. | saga row |
-| **Recorder** | The output port that writes a request to `outbox_event`: `PaymentRequestRecorder`, `RestaurantApprovalRequestRecorder`. | "publisher": no class of order-service sends to Kafka |
+| **Publisher** | The output port that publishes a request: `PaymentRequestPublisher`, `RestaurantApprovalRequestPublisher`. Called in the transaction like a repository, it goes out only if the transaction commits: its adapter (`*CdcPublisher`) writes an outbox event, and Debezium sends it. | "sender": nothing goes to Kafka during the call |
 
 The participant is always written in full, `Payment…` or `RestaurantApproval…`, like the topics
 (`payment-request`, `restaurant-approval-request`) and the tables (`payment_saga`, `restaurant_approval_saga`).
@@ -142,7 +142,7 @@ sequenceDiagram
     box output adapters
         participant AI as AIOrderNoteInterpreter
         participant Repo as OrderRepositoryImpl
-        participant Rec as PaymentRequestCdcRecorder
+        participant Rec as PaymentRequestCdcPublisher
     end
 
     Ctrl->>Svc: createOrder(CreateOrderCommand)
@@ -156,7 +156,7 @@ sequenceDiagram
     Tx->>Repo: save(Order) → OrderEntity
     Tx->>Store: start(sagaId, PENDING, OrderCreatedEvent.toPaymentRequest())
     Store->>Store: save PaymentSaga (saga STARTED)
-    Store->>Rec: record(sagaId, PaymentRequestPayload)
+    Store->>Rec: publish(sagaId, PaymentRequestPayload)
     Note over Rec: PaymentRequestPayload.toAvro(sagaId) → Avro bytes<br/>INSERT and DELETE in outbox_event
     Note over Tx: COMMIT: order, saga row and request saved together
     Svc-->>Ctrl: CreateOrderResponse (tracking id, PENDING)
@@ -276,10 +276,10 @@ side of it.
 | `*Service` | implements a `*UseCase` | application |
 | `*SagaStep` | one saga exchange, with `process` and `compensate`; implements the use case of its responses | application |
 | `*SagaStore` | keeps the row of one saga step and writes its requests | application |
-| `*Repository` / `*Recorder` | output port | application |
+| `*Repository` / `*Publisher` | output port | application |
 | `*Request…` / `*Response` / `*Payload` | data exchanged with a participant | application |
 | `*Event` | a fact about the Order | domain |
-| `*KafkaListener` / `*CdcRecorder` / `*RepositoryImpl` | adapter implementing a port | adapters |
+| `*KafkaListener` / `*CdcPublisher` / `*RepositoryImpl` | adapter implementing a port | adapters |
 | `*AvroModel` / `*Entity` | wire or table format | adapters only |
 | `*Mapper` | converts across exactly one boundary | outer side of that boundary |
 | ~~`Helper`~~, ~~`Handler`~~ | not used: these words name no responsibility | |
@@ -307,10 +307,10 @@ order-service/
 │   ├── outbox/
 │   │   ├── payment/                   PaymentRequestPayload, PaymentRequestMapper.kt
 │   │   └── restaurantapproval/        RestaurantApprovalRequestPayload, RestaurantApprovalRequestMapper.kt
-│   └── port/output/                   persistence/ (…Repository), messaging/ (…Recorder), ai/
+│   └── port/output/                   persistence/ (…Repository), messaging/ (…Publisher), ai/
 └── adapters/
     ├── order-adapter-rest/            OrderController
-    ├── order-adapter-messaging/       listener/kafka/…KafkaListener (incl. CustomerKafkaListener), publisher/cdc/…CdcRecorder,
+    ├── order-adapter-messaging/       listener/kafka/…KafkaListener (incl. CustomerKafkaListener), publisher/cdc/…CdcPublisher,
     │                                  config/OrderOutboxEventConfig (the schemas), mapper/AvroMapper.kt
     ├── order-adapter-persistence/     order/, customer/, restaurant/, saga/payment/, saga/restaurantapproval/
     └── order-adapter-ai/              AIOrderNoteInterpreter

@@ -4,7 +4,7 @@ import com.ilyasse.foodordering.common.domain.result.Result
 import com.ilyasse.foodordering.common.test.OutboxCdcPlatform
 import com.ilyasse.foodordering.customer.application.outbox.CustomerEventPayload
 import com.ilyasse.foodordering.customer.application.outbox.CustomerEventType
-import com.ilyasse.foodordering.customer.application.port.output.messaging.CustomerEventRecorder
+import com.ilyasse.foodordering.customer.application.port.output.messaging.CustomerEventPublisher
 import com.ilyasse.foodordering.customer.application.usecase.createcustomer.CreateCustomerUseCase
 import com.ilyasse.foodordering.customer.application.usecase.createcustomer.dto.CreateCustomerCommand
 import com.ilyasse.foodordering.customer.application.usecase.deletecustomer.DeleteCustomerUseCase
@@ -65,7 +65,7 @@ class CustomerCdcDeliveryIT {
     private lateinit var deleteCustomerUseCase: DeleteCustomerUseCase
 
     @Autowired
-    private lateinit var customerEventRecorder: CustomerEventRecorder
+    private lateinit var customerEventPublisher: CustomerEventPublisher
 
     @Autowired
     private lateinit var transactionTemplate: TransactionTemplate
@@ -128,7 +128,7 @@ class CustomerCdcDeliveryIT {
             version = 7,
         )
 
-        transactionTemplate.executeWithoutResult { customerEventRecorder.record(payload) }
+        transactionTemplate.executeWithoutResult { customerEventPublisher.publish(payload) }
         val record = poll { it.isNotEmpty() }.single()
 
         assertThat(record.key()).isEqualTo(payload.customerId.toString())

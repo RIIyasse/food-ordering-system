@@ -4,9 +4,9 @@ import com.ilyasse.foodordering.order.application.outbox.restaurantapproval.Rest
 import java.util.UUID
 
 /**
- * Output port: records a restaurant approval request in the caller's transaction, to be sent once it commits
+ * Output port: publishes a restaurant approval request in the caller's transaction, to be sent once it commits
  * (`outbox_event`, read by Debezium).
  */
-interface RestaurantApprovalRequestRecorder {
-    fun record(sagaId: UUID, request: RestaurantApprovalRequestPayload)
+interface RestaurantApprovalRequestPublisher {
+    fun publish(sagaId: UUID, request: RestaurantApprovalRequestPayload)
 }

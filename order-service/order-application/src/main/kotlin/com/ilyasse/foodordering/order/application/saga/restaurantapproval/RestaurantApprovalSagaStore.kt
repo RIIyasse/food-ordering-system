@@ -2,7 +2,7 @@ package com.ilyasse.foodordering.order.application.saga.restaurantapproval
 
 import com.ilyasse.foodordering.common.domain.valueobject.OrderStatus
 import com.ilyasse.foodordering.order.application.outbox.restaurantapproval.RestaurantApprovalRequestPayload
-import com.ilyasse.foodordering.order.application.port.output.messaging.restaurantapproval.RestaurantApprovalRequestRecorder
+import com.ilyasse.foodordering.order.application.port.output.messaging.restaurantapproval.RestaurantApprovalRequestPublisher
 import com.ilyasse.foodordering.order.application.port.output.persistence.RestaurantApprovalSagaRepository
 import com.ilyasse.foodordering.order.domain.entity.Order
 import com.ilyasse.foodordering.saga.SagaConstants.ORDER_SAGA_NAME
@@ -20,7 +20,7 @@ import java.util.UUID
 @Component
 class RestaurantApprovalSagaStore(
     private val restaurantApprovalSagaRepository: RestaurantApprovalSagaRepository,
-    private val restaurantApprovalRequestRecorder: RestaurantApprovalRequestRecorder,
+    private val restaurantApprovalRequestPublisher: RestaurantApprovalRequestPublisher,
 ) {
 
     /** The approval step of the saga [sagaId], if it is in one of [sagaStatus]. */
@@ -44,7 +44,7 @@ class RestaurantApprovalSagaStore(
                 createdAt = ZonedDateTime.now(ZoneOffset.UTC),
             )
         )
-        restaurantApprovalRequestRecorder.record(sagaId, request)
+        restaurantApprovalRequestPublisher.publish(sagaId, request)
     }
 
     /**

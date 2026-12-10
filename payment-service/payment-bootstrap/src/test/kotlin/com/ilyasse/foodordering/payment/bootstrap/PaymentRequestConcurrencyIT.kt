@@ -4,7 +4,7 @@ import com.ilyasse.foodordering.common.domain.valueobject.PaymentOrderStatus
 import com.ilyasse.foodordering.common.domain.valueobject.PaymentStatus
 import com.ilyasse.foodordering.common.test.NoKafka
 import com.ilyasse.foodordering.payment.application.exception.PaymentApplicationServiceException
-import com.ilyasse.foodordering.payment.application.port.output.messaging.order.PaymentResponseRecorder
+import com.ilyasse.foodordering.payment.application.port.output.messaging.order.PaymentResponsePublisher
 import com.ilyasse.foodordering.payment.application.port.output.persistence.CreditEntryRepository
 import com.ilyasse.foodordering.payment.application.usecase.paymentrequest.HandlePaymentRequestUseCase
 import com.ilyasse.foodordering.payment.application.usecase.paymentrequest.dto.PaymentRequest
@@ -77,7 +77,7 @@ class PaymentRequestConcurrencyIT {
 
     // A spy, so the tests can see the responses sent again.
     @MockitoSpyBean
-    private lateinit var paymentResponseRecorder: PaymentResponseRecorder
+    private lateinit var paymentResponsePublisher: PaymentResponsePublisher
 
     // A new customer for each test, so the tests do not share a credit.
     private val customerId = UUID.randomUUID()
@@ -123,7 +123,7 @@ class PaymentRequestConcurrencyIT {
 
             assertThat(paymentStatuses()).isEmpty()
             assertThat(responses()).isEmpty()
-            verify(paymentResponseRecorder, never()).record(any(), any())
+            verify(paymentResponsePublisher, never()).publish(any(), any())
         }
     }
 
@@ -166,7 +166,7 @@ class PaymentRequestConcurrencyIT {
             handlePaymentRequestUseCase.completePayment(paymentRequest())
 
             // The response already given goes out again: order-service may have missed it.
-            verify(paymentResponseRecorder, times(2)).record(eq(sagaId), any())
+            verify(paymentResponsePublisher, times(2)).publish(eq(sagaId), any())
             assertPaidOnce()
         }
 

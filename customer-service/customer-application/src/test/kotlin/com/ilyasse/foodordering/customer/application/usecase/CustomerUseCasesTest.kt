@@ -5,7 +5,7 @@ import com.ilyasse.foodordering.common.domain.valueobject.CustomerId
 import com.ilyasse.foodordering.customer.application.error.CustomerError
 import com.ilyasse.foodordering.customer.application.outbox.CustomerEventPayload
 import com.ilyasse.foodordering.customer.application.outbox.CustomerEventType
-import com.ilyasse.foodordering.customer.application.port.output.messaging.CustomerEventRecorder
+import com.ilyasse.foodordering.customer.application.port.output.messaging.CustomerEventPublisher
 import com.ilyasse.foodordering.customer.application.port.output.persistence.CustomerRepository
 import com.ilyasse.foodordering.customer.application.usecase.createcustomer.CreateCustomerService
 import com.ilyasse.foodordering.customer.application.usecase.createcustomer.dto.CreateCustomerCommand
@@ -29,15 +29,15 @@ import java.util.UUID
 
 /**
  * The customer use cases, from the input port to what reaches the output ports. The domain is the real one; the
- * repository and the event recorder are mocks.
+ * repository and the event publisher are mocks.
  */
 class CustomerUseCasesTest {
     private val customerRepository: CustomerRepository = mock()
-    private val customerEventRecorder: CustomerEventRecorder = mock()
+    private val customerEventPublisher: CustomerEventPublisher = mock()
 
-    private val createCustomerService = CreateCustomerService(customerRepository, customerEventRecorder)
-    private val updateCustomerService = UpdateCustomerService(customerRepository, customerEventRecorder)
-    private val deleteCustomerService = DeleteCustomerService(customerRepository, customerEventRecorder)
+    private val createCustomerService = CreateCustomerService(customerRepository, customerEventPublisher)
+    private val updateCustomerService = UpdateCustomerService(customerRepository, customerEventPublisher)
+    private val deleteCustomerService = DeleteCustomerService(customerRepository, customerEventPublisher)
 
     private val existing = Customer(CustomerId.new(), "user_1", "First", "User")
 
@@ -48,13 +48,13 @@ class CustomerUseCasesTest {
     }
 
     @Test
-    fun `creating a customer saves it and records a CREATED event with its values`() {
+    fun `creating a customer saves it and publishes a CREATED event with its values`() {
         val response = (createCustomerService.createCustomer(CreateCustomerCommand("new_user", "New", "User"))
             as Result.Ok).value
 
         val saved = argumentCaptor<Customer>().apply { verify(customerRepository).save(capture()) }.firstValue
         assertThat(saved.id.value).isEqualTo(response.customerId)
-        val event = recordedEvent()
+        val event = publishedEvent()
         assertThat(event.eventType).isEqualTo(CustomerEventType.CREATED)
         assertThat(event.customerId).isEqualTo(response.customerId)
         assertThat(event.username).isEqualTo("new_user")
@@ -66,18 +66,18 @@ class CustomerUseCasesTest {
             .isInstanceOf(CustomerDomainException::class.java)
 
         verify(customerRepository, never()).save(any())
-        verify(customerEventRecorder, never()).record(any())
+        verify(customerEventPublisher, never()).publish(any())
     }
 
     @Test
-    fun `updating a customer saves the new names and records an UPDATED event`() {
+    fun `updating a customer saves the new names and publishes an UPDATED event`() {
         val result = updateCustomerService.updateCustomer(UpdateCustomerCommand(existing.id.value, "renamed", "First", "User"))
 
         assertThat(result).isEqualTo(Result.Ok(Unit))
 
         verify(customerRepository).save(existing)
         assertThat(existing.username).isEqualTo("renamed")
-        val payload = recordedEvent()
+        val payload = publishedEvent()
         assertThat(payload.eventType).isEqualTo(CustomerEventType.UPDATED)
         assertThat(payload.username).isEqualTo("renamed")
         // The version saving the change gives the customer.
@@ -91,7 +91,7 @@ class CustomerUseCasesTest {
         assertThat(result).isEqualTo(Result.Ok(Unit))
 
         verify(customerRepository).delete(existing)
-        val payload = recordedEvent()
+        val payload = publishedEvent()
         assertThat(payload.eventType).isEqualTo(CustomerEventType.DELETED)
         assertThat(payload.customerId).isEqualTo(existing.id.value)
         assertThat(payload.username).isEqualTo("user_1")
@@ -108,7 +108,7 @@ class CustomerUseCasesTest {
         assertThat(deleteCustomerService.deleteCustomer(DeleteCustomerCommand(unknownId))).isEqualTo(notFound)
 
         verify(customerRepository, never()).delete(any())
-        verify(customerEventRecorder, never()).record(any())
+        verify(customerEventPublisher, never()).publish(any())
     }
 
     @Test
@@ -119,6 +119,6 @@ class CustomerUseCasesTest {
             .isInstanceOf(IllegalStateException::class.java)
     }
 
-    private fun recordedEvent(): CustomerEventPayload =
-        argumentCaptor<CustomerEventPayload>().apply { verify(customerEventRecorder).record(capture()) }.firstValue
+    private fun publishedEvent(): CustomerEventPayload =
+        argumentCaptor<CustomerEventPayload>().apply { verify(customerEventPublisher).publish(capture()) }.firstValue
 }

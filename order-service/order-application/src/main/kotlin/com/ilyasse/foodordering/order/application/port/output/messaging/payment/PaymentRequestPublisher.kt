@@ -4,9 +4,9 @@ import com.ilyasse.foodordering.order.application.outbox.payment.PaymentRequestP
 import java.util.UUID
 
 /**
- * Output port: records a payment request (pay or refund) in the caller's transaction, to be sent once it commits
+ * Output port: publishes a payment request (pay or refund) in the caller's transaction, to be sent once it commits
  * (`outbox_event`, read by Debezium).
  */
-interface PaymentRequestRecorder {
-    fun record(sagaId: UUID, request: PaymentRequestPayload)
+interface PaymentRequestPublisher {
+    fun publish(sagaId: UUID, request: PaymentRequestPayload)
 }

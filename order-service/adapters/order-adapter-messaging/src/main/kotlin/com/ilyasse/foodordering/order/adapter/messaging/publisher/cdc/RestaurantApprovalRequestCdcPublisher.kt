@@ -3,7 +3,7 @@ package com.ilyasse.foodordering.order.adapter.messaging.publisher.cdc
 import com.ilyasse.foodordering.order.adapter.messaging.config.OrderMessagingConfigData
 import com.ilyasse.foodordering.order.adapter.messaging.mapper.toAvro
 import com.ilyasse.foodordering.order.application.outbox.restaurantapproval.RestaurantApprovalRequestPayload
-import com.ilyasse.foodordering.order.application.port.output.messaging.restaurantapproval.RestaurantApprovalRequestRecorder
+import com.ilyasse.foodordering.order.application.port.output.messaging.restaurantapproval.RestaurantApprovalRequestPublisher
 import com.ilyasse.foodordering.outbox.OutboxEventWriter
 import org.springframework.stereotype.Component
 import java.util.UUID
@@ -13,12 +13,12 @@ import java.util.UUID
  * id) and Avro value restaurant-service reads. The event type is the request's status: PAID.
  */
 @Component
-class RestaurantApprovalRequestCdcRecorder(
+class RestaurantApprovalRequestCdcPublisher(
     private val orderMessagingConfigData: OrderMessagingConfigData,
     private val outboxEventWriter: OutboxEventWriter,
-) : RestaurantApprovalRequestRecorder {
+) : RestaurantApprovalRequestPublisher {
 
-    override fun record(sagaId: UUID, request: RestaurantApprovalRequestPayload) = outboxEventWriter.write(
+    override fun publish(sagaId: UUID, request: RestaurantApprovalRequestPayload) = outboxEventWriter.write(
         aggregateType = orderMessagingConfigData.restaurantApprovalRequestTopicName,
         aggregateId = sagaId.toString(),
         type = request.restaurantOrderStatus,

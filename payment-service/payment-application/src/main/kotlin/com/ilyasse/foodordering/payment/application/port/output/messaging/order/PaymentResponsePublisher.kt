@@ -4,9 +4,9 @@ import com.ilyasse.foodordering.payment.application.outbox.order.PaymentResponse
 import java.util.UUID
 
 /**
- * Output port: records a payment response for order-service in the caller's transaction, to be sent once it commits
+ * Output port: publishes a payment response for order-service in the caller's transaction, to be sent once it commits
  * (`outbox_event`, read by Debezium).
  */
-interface PaymentResponseRecorder {
-    fun record(sagaId: UUID, response: PaymentResponsePayload)
+interface PaymentResponsePublisher {
+    fun publish(sagaId: UUID, response: PaymentResponsePayload)
 }

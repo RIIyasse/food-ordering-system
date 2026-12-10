@@ -7,7 +7,7 @@ import com.ilyasse.foodordering.restaurant.application.usecase.restaurantapprova
 import com.ilyasse.foodordering.restaurant.application.usecase.restaurantapproval.dto.RestaurantApprovalRequest
 import com.ilyasse.foodordering.restaurant.application.outbox.order.OrderSagaOutbox
 import com.ilyasse.foodordering.restaurant.application.outbox.order.RestaurantApprovalResponsePayload
-import com.ilyasse.foodordering.restaurant.application.port.output.messaging.order.RestaurantApprovalResponseRecorder
+import com.ilyasse.foodordering.restaurant.application.port.output.messaging.order.RestaurantApprovalResponsePublisher
 import com.ilyasse.foodordering.restaurant.application.port.output.persistence.OrderApprovalRepository
 import com.ilyasse.foodordering.restaurant.application.port.output.persistence.OrderSagaRepository
 import com.ilyasse.foodordering.restaurant.application.saga.OrderSaga
@@ -37,19 +37,19 @@ import kotlin.time.Clock
 
 /**
  * Tests an approval request from the input port to what reaches the output ports. The domain and [OrderSagaOutbox]
- * are the real ones; only the repositories and the recorder are mocks.
+ * are the real ones; only the repositories and the publisher are mocks.
  */
 class HandleRestaurantApprovalRequestServiceTest {
     private val restaurantRepository: RestaurantRepository = mock()
     private val orderApprovalRepository: OrderApprovalRepository = mock()
     private val orderSagaRepository: OrderSagaRepository = mock()
-    private val recorder: RestaurantApprovalResponseRecorder = mock()
+    private val publisher: RestaurantApprovalResponsePublisher = mock()
 
     private val handleRestaurantApprovalRequestService = HandleRestaurantApprovalRequestService(
         restaurantDomainService = RestaurantDomainServiceImpl(),
         restaurantRepository = restaurantRepository,
         orderApprovalRepository = orderApprovalRepository,
-        orderSagaOutbox = OrderSagaOutbox(orderSagaRepository, recorder),
+        orderSagaOutbox = OrderSagaOutbox(orderSagaRepository, publisher),
     )
 
     private val burgerId = UUID.randomUUID()
@@ -72,7 +72,7 @@ class HandleRestaurantApprovalRequestServiceTest {
     }
 
     @Test
-    fun `saves the approval and the response in order_saga, and records its message`() {
+    fun `saves the approval and the response in order_saga, and publishes its message`() {
         val request = approvalRequest(quantity = 2, price = "100.00")
 
         handleRestaurantApprovalRequestService.approveOrder(request)
@@ -88,7 +88,7 @@ class HandleRestaurantApprovalRequestServiceTest {
         assertThat(saga.approvalStatus).isEqualTo(OrderApprovalStatus.APPROVED)
         assertThat(saga.response.orderId).isEqualTo(request.orderId)
         assertThat(saga.response.failureMessages).isEmpty()
-        verify(recorder).record(request.sagaId, saga.response)
+        verify(publisher).publish(request.sagaId, saga.response)
     }
 
     @Test
@@ -101,14 +101,14 @@ class HandleRestaurantApprovalRequestServiceTest {
     }
 
     @Test
-    fun `records the response again instead of deciding twice when the request was already answered`() {
+    fun `publishes the response again instead of deciding twice when the request was already answered`() {
         val request = approvalRequest(quantity = 1, price = "50.00")
         val response = response(request)
         whenever(orderSagaRepository.findByTypeAndSagaId(ORDER_SAGA_NAME, request.sagaId)).thenReturn(orderSaga(request, response))
 
         handleRestaurantApprovalRequestService.approveOrder(request)
 
-        verify(recorder).record(eq(request.sagaId), eq(response))
+        verify(publisher).publish(eq(request.sagaId), eq(response))
         verify(orderApprovalRepository, never()).save(any())
         verify(orderSagaRepository, never()).save(any())
     }
@@ -120,7 +120,7 @@ class HandleRestaurantApprovalRequestServiceTest {
         assertThatExceptionOfType(RestaurantNotFoundException::class.java)
             .isThrownBy { handleRestaurantApprovalRequestService.approveOrder(approvalRequest(quantity = 1, price = "50.00")) }
         verify(orderSagaRepository, never()).save(any())
-        verify(recorder, never()).record(any(), any())
+        verify(publisher, never()).publish(any(), any())
     }
 
     private fun response(request: RestaurantApprovalRequest) = RestaurantApprovalResponsePayload(
