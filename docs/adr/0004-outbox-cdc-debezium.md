@@ -1,11 +1,11 @@
 ---
 id: ADR-0004
 title: Publish the outbox events with change data capture (Debezium) instead of polling relays
-status: proposed
+status: accepted
 services: [customer-service, order-service, payment-service, restaurant-service]
 plan: ../plans/0004-outbox-cdc-debezium.md
 created: 2026-12-06
-updated: 2026-12-09
+updated: 2026-12-10
 supersedes: —
 superseded-by: —
 ---

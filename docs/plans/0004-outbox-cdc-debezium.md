@@ -2,7 +2,7 @@
 id: PLAN-0004
 title: Publish the outbox events with Debezium and remove the polling relays
 implements: ../adr/0004-outbox-cdc-debezium.md
-status: in-progress
+status: done
 created: 2026-12-06
 updated: 2026-12-10
 ---
@@ -104,7 +104,7 @@ the saga state, with no flag and no period where both run.
 
 #### 9. Documentation and closing
 - [x] Update docs/saga.md, docs/order-service-flows.md and docs/outbox-cdc.md.
-- [ ] ADR index status.
+- [x] ADR index status.
 
 The alerts and the runbook moved to [PLAN-0005](0005-observability.md) (ADR-0005); the failover slots, the WAL size
 and the GKE deployment of Kafka Connect moved to [PLAN-0003](0003-kubernetes-deployment.md), tasks 8 and 9 (notes,

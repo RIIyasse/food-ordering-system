@@ -5,7 +5,7 @@ before.
 Decision: [ADR-0004](adr/0004-outbox-cdc-debezium.md). Work: [PLAN-0004](plans/0004-outbox-cdc-debezium.md).
 
 > Status: **in use** by the four services. The polling relays, their tables and their settings are removed
-> (PLAN-0004, 2026-12-09). Open: alerts and runbook (PLAN-0005), failover slots and GKE (PLAN-0003).
+> (PLAN-0004, done 2026-12-10; end-to-end check: `deploy/local/e2e-saga.sh`). Open: alerts and runbook (PLAN-0005), failover slots and GKE (PLAN-0003).
 
 ## Why an outbox
 
