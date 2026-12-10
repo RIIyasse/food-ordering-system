@@ -4,7 +4,7 @@ title: Publish the outbox events with Debezium and remove the polling relays
 implements: ../adr/0004-outbox-cdc-debezium.md
 status: in-progress
 created: 2026-12-06
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 # PLAN-0004: Publish the outbox events with Debezium and remove the polling relays
@@ -87,7 +87,8 @@ the saga state, with no flag and no period where both run.
 - [x] `OrderSagaTest` and the request handlers' tests on the new tables and the recorded events.
 - [x] `OrderCdcOutboxIT`, `PaymentCdcOutboxIT`, `RestaurantCdcOutboxIT`: the events written to `outbox_event`, read back
       as Avro, for each saga scenario of docs/saga.md.
-- [ ] One end-to-end test of a whole saga through Debezium, all services on kind.
+- [x] One end-to-end test of a whole saga through Debezium, all services on kind: `deploy/local/e2e-saga.sh` (the
+      three scenarios of docs/saga.md, the customer sync, the connector state and the empty `outbox_event` tables).
 - [x] `OrderSagaConcurrencyTest`, `PaymentRequestConcurrencyIT`, `RestaurantApprovalRequestConcurrencyIT`: the same
       message twice, also at the same time, still changes the saga once.
 
@@ -184,3 +185,6 @@ Decisions or findings made while implementing go here.
 - For task 6: `OrderSagaConcurrencyTest`, "an approval response handled twice", can fail on a loaded machine. The step reads
   the payment saga row after the point where the test holds both transactions, so the loser can get an `OrderDomainException`
   instead of the optimistic lock failure. The order is still approved once.
+- Task 6 (2026-12-10): the end-to-end test found a gap outside this ADR. A customer without a credit entry (any customer
+  created through `POST /customers`) makes payment-service throw instead of answering `FAILED`: the request is retried,
+  then discarded, and the order stays `PENDING`. The test checks only the customer event for a new customer.

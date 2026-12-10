@@ -143,6 +143,9 @@ curl -s -X POST localhost/orders -H 'Content-Type: application/json' -d '{
 curl -s localhost/orders/<orderTrackingId>    # PENDING, then PAID, then APPROVED within a few seconds
 ```
 The customer sync works the same way as above, with `localhost/customers` instead of `localhost:8184/customers`.
+`deploy/local/e2e-saga.sh` checks all of it at once: the three saga scenarios of [docs/saga.md](docs/saga.md), the
+customer sync, the Debezium connector and the empty `outbox_event` tables. Each run takes 100 of `user_1`'s credit:
+five runs per cluster.
 
 Look inside the cluster:
 ```
