@@ -24,6 +24,19 @@ reporting {
     }
 }
 
+// Removes the untagged images that bootBuildImage left when it moved a tag to a new image. Each bootBuildImage
+// (convention plugin boot-image) runs this once at the end of the build, after all of them. Only the images of Spring
+// Boot's buildpacks are removed; an image that a container still uses is kept.
+tasks.register<Exec>("pruneReplacedImages") {
+    group = "build"
+    description = "Removes the untagged images that bootBuildImage replaced."
+    commandLine(
+        "docker", "image", "prune", "--force",
+        "--filter", "dangling=true",
+        "--filter", "label=org.springframework.boot.version",
+    )
+}
+
 // Module dependency graph (main code only; test dependencies are left out).
 //   ./gradlew moduleGraph
 // Writes build/reports/module-graph/module-graph.md (Mermaid: renders on GitHub/GitLab and in IntelliJ's Markdown preview)
