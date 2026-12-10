@@ -1,5 +1,6 @@
 plugins {
     id("buildlogic.convention.kotlin-module")
+    id("buildlogic.convention.boot-image") // removes the image a bootBuildImage run replaces
     alias(libs.plugins.springBoot) // spring-boot-maven-plugin: bootJar, bootRun, bootBuildImage
     kotlin("plugin.spring")        // opens @Configuration and @SpringBootApplication classes for Spring's CGLIB proxies
 }
