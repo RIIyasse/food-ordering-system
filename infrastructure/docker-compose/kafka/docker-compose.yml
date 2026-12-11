@@ -100,6 +100,9 @@ services:
       KAFKA_CLUSTERS_0_NAME: food-ordering-system
       KAFKA_CLUSTERS_0_BOOTSTRAP_SERVERS: kafka-broker-1:9092,kafka-broker-2:9092,kafka-broker-3:9092
       KAFKA_CLUSTERS_0_SCHEMAREGISTRY: http://schema-registry:8081
+      # The cdc stack (Debezium): its tab shows the connector and its task, empty while that stack is down.
+      KAFKA_CLUSTERS_0_KAFKACONNECT_0_NAME: debezium
+      KAFKA_CLUSTERS_0_KAFKACONNECT_0_ADDRESS: http://kafka-connect:8083
     networks:
       - ${GLOBAL_NETWORK:-kafka}
 

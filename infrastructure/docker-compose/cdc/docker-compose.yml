@@ -1,0 +1,38 @@
+# Kafka Connect with Debezium (ADR-0004): sends the rows of the four outbox_event tables to Kafka, as on kind.
+# Same image and version as the CDC tests (common-test OutboxCdcPlatform). It joins the networks of the two other stacks,
+# so start them first (start_services.sh does). The connector is not created here: run infrastructure/start_cdc.sh once
+# the services have run their migrations.
+name: cdc
+
+services:
+  kafka-connect:
+    image: quay.io/debezium/connect:${DEBEZIUM_VERSION}
+    container_name: kafka-connect
+    hostname: kafka-connect
+    restart: unless-stopped # starts again until Kafka answers
+    ports:
+      - "8083:8083" # REST API: http://localhost:8083/connectors
+    environment:
+      BOOTSTRAP_SERVERS: kafka-broker-1:9092,kafka-broker-2:9092,kafka-broker-3:9092
+      GROUP_ID: connect
+      # Kafka Connect keeps its connectors, offsets (positions in the WAL) and statuses in these topics.
+      CONFIG_STORAGE_TOPIC: connect-configs
+      OFFSET_STORAGE_TOPIC: connect-offsets
+      STATUS_STORAGE_TOPIC: connect-status
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8083/connectors > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks:
+      - kafka      # the brokers
+      - postgresql # the database
+
+networks:
+  kafka:
+    name: kafka_food-ordering-system
+    external: true
+  postgresql:
+    name: postgresql-network
+    external: true

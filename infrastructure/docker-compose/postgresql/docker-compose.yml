@@ -5,6 +5,9 @@ services:
     image: postgres:18-alpine
     container_name: postgres
     restart: unless-stopped
+    # Logical decoding for Debezium (ADR-0004), as on kind (deploy/local/postgresql/cluster.yaml). A stopped connector
+    # makes its slot keep the WAL: past 512MB PostgreSQL gives the slot up instead of filling the disk.
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_slot_wal_keep_size=512MB"]
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}

@@ -149,13 +149,13 @@ adapters/
 | JDK | none to install: Gradle gets JDK 25 | Build |
 | `GROQ_API_KEY` | optional | Order notes interpretation. Without it, orders are created without preferences. |
 
-Ports that must be free: `80` and `443` (kind), or `5432`, `5050`, `8081`, `9000`, the Kafka ports and `8181`–`8184`
-(docker compose and the IDE).
+Ports that must be free: `80` and `443` (kind), or `5432`, `5050`, `8081`, `8083`, `9000`, the Kafka ports
+(`19092`, `29092`, `39092`) and `8181`–`8184` (docker compose and the IDE).
 
 ## Run the whole system on local Kubernetes (kind)
 
-This is the recommended way to run the system: it is the only local setup with Debezium, so the sagas and the
-customer sync work end to end. Stop the docker-compose stacks first if they use port 80.
+This setup is the nearest to production: the same images and manifests as GKE. Stop the docker-compose stacks first,
+to free memory.
 
 ```
 cp deploy/local/.env.example deploy/local/.env   # optional: set GROQ_API_KEY
@@ -192,9 +192,9 @@ curl -s -X POST localhost/orders -H 'Content-Type: application/json' -d '{
 curl -s localhost/orders/<orderTrackingId>    # PENDING, then PAID, then APPROVED within a few seconds
 ```
 
-**The end-to-end check** `deploy/local/e2e-saga.sh` runs the three saga scenarios of [docs/saga.md](docs/saga.md)
+**The end-to-end check** `deploy/local/e2e-saga.sh` (`ide` for the docker-compose setup) runs the three saga scenarios of [docs/saga.md](docs/saga.md)
 (approved, payment failed, rejected and refunded) and the customer sync. It also checks the connector and the empty
-`outbox_event` tables. Each run takes 100 of `user_1`'s credit, so you can run it five times per cluster.
+`outbox_event` tables. Each run takes 100 of `user_1`'s credit, so you can run it five times per database.
 
 **Look inside the cluster:**
 
@@ -211,15 +211,17 @@ A service starts only when the Schema Registry accepts the schemas of its events
 
 ## Run the services from the IDE (docker compose)
 
-> **Caution:** the docker-compose stacks have no Kafka Connect and no Debezium. The REST APIs work, and the services
-> write their events to `outbox_event`, but no event goes to Kafka. The sagas stay `PENDING` and the customer copy is
-> not updated. Use kind (above) to see the system work end to end.
+Use this setup to debug a service. The system works end to end, as on kind: three docker-compose stacks give
+PostgreSQL (with logical decoding), Kafka with the Schema Registry, and Kafka Connect with Debezium.
 
-1. Start PostgreSQL and Kafka (or both at once: `infrastructure/start_services.sh`):
-   ```
-   docker compose -f infrastructure/docker-compose/postgresql/docker-compose.yml up -d   # pgAdmin: http://localhost:5050
-   docker compose -f infrastructure/docker-compose/kafka/docker-compose.yml up -d        # Kafka UI: http://localhost:9000
-   ```
+1. Start the three stacks: `infrastructure/start_services.sh` (stop them with `infrastructure/stop_services.sh`).
+
+   | Stack | Content | URL |
+   |---|---|---|
+   | `postgresql` | PostgreSQL 18 (`wal_level=logical`), pgAdmin | `localhost:5432`, pgAdmin `http://localhost:5050` |
+   | `kafka` | 3 Kafka brokers, Schema Registry, Kafka UI, topic creation | Kafka UI `http://localhost:9000` |
+   | `cdc` | Kafka Connect with Debezium 3.7.1 | `http://localhost:8083/connectors` |
+
 2. Build: `./gradlew build`
 3. Start the services. Start restaurant-service before order-service: its migrations create the view that
    order-service reads, and order-service stops at startup without it.
@@ -229,6 +231,11 @@ A service starts only when the Schema Registry accepts the schemas of its events
    ./gradlew :payment-service:payment-bootstrap:bootRun         # http://localhost:8182
    ./gradlew :customer-service:customer-bootstrap:bootRun       # http://localhost:8184
    ```
+4. Start Debezium: `infrastructure/start_cdc.sh`. Do this step after the services have started one time, because
+   their migrations create the `outbox_event` tables. The script creates the `debezium` role and its grants, the
+   publication and the connector (from `deploy/local/kafka/connector-outbox.yaml`). Then it waits until Debezium reads
+   the WAL. You can run it again at any time. The connector stays in Kafka Connect when you restart the stacks.
+5. Check the whole system: `deploy/local/e2e-saga.sh ide`.
 
 `bootRun` uses the `dev` profile. It connects the services to the docker-compose database and Kafka, and adds the demo
 customers, restaurants, products and credit (`db/seed-data`). In the IDE, set the active profile to `dev` in the run
@@ -285,7 +292,7 @@ Test types:
 - **Restart tests** (`*RestartIT`, tag `restart`): the service starts two times on the same database and keeps its data.
 - **Health tests** (`*HealthEndpointsIT`): the Kubernetes probes and `/actuator/info` answer, the other Actuator
   endpoints are closed.
-- **End-to-end check** on kind: `deploy/local/e2e-saga.sh`.
+- **End-to-end check:** `deploy/local/e2e-saga.sh` on kind, `deploy/local/e2e-saga.sh ide` on docker compose.
 
 `bootBuildImage` builds the image again under the same tag. After all the image builds, the root task
 `pruneReplacedImages` removes the old untagged images, so they do not collect on your disk.
@@ -309,7 +316,8 @@ Test types:
 build-logic/        convention plugins (kotlin-module, module-versioning, boot-image) and the version catalog
 common/             shared code: common-domain (value objects, Result), common-application, common-test (test helpers)
 infrastructure/     a second Gradle build: kafka (config, consumer, Avro model), outbox (OutboxEventWriter), saga
-  docker-compose/   PostgreSQL + pgAdmin, Kafka + Schema Registry + Kafka UI, for the IDE
+  docker-compose/   for the IDE: postgresql (+ pgAdmin), kafka (+ Schema Registry, Kafka UI), cdc (Kafka Connect + Debezium)
+  start_services.sh, stop_services.sh, start_cdc.sh
 customer-service/   order-service/   payment-service/   restaurant-service/   (the layout above)
 deploy/
   base/             Kustomize manifests of the four services
@@ -346,7 +354,6 @@ Each service declares its module versions in `<service>/gradle.properties`.
   (PLAN-0004, notes).
 - **No timeout for a stuck order.** An order that gets no answer stays `PENDING`, `PAID` or `CANCELLING`.
 - **A failed refund is not handled** (scenario 4 of [docs/saga.md](docs/saga.md)).
-- **docker compose has no Debezium**, so events do not reach Kafka in that setup (see above).
 - **Shared database.** order-service reads restaurant-service's view until the databases are split. Then each
   database gets its own Debezium connector and slot.
 - **Production:** the GKE deployment (PLAN-0003), the failover of the replication slot and the WAL size limit
