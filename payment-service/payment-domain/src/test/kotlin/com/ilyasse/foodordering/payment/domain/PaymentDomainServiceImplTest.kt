@@ -4,16 +4,9 @@ import com.ilyasse.foodordering.common.domain.valueobject.CustomerId
 import com.ilyasse.foodordering.common.domain.valueobject.Money
 import com.ilyasse.foodordering.common.domain.valueobject.OrderId
 import com.ilyasse.foodordering.common.domain.valueobject.PaymentStatus
-import com.ilyasse.foodordering.payment.domain.entity.CreditEntry
-import com.ilyasse.foodordering.payment.domain.entity.CreditHistory
-import com.ilyasse.foodordering.payment.domain.entity.Payment
-import com.ilyasse.foodordering.payment.domain.event.PaymentRefundedEvent
-import com.ilyasse.foodordering.payment.domain.event.PaymentCompletedEvent
-import com.ilyasse.foodordering.payment.domain.event.PaymentFailedEvent
-import com.ilyasse.foodordering.payment.domain.valueobject.CreditEntryId
-import com.ilyasse.foodordering.payment.domain.valueobject.TransactionType
-import com.ilyasse.foodordering.payment.domain.valueobject.TransactionType.CREDIT
-import com.ilyasse.foodordering.payment.domain.valueobject.TransactionType.DEBIT
+
+import com.ilyasse.foodordering.payment.domain.TransactionType.CREDIT
+import com.ilyasse.foodordering.payment.domain.TransactionType.DEBIT
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 

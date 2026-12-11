@@ -1,0 +1,64 @@
+package com.ilyasse.foodordering.restaurant.application.command.restaurantapproval
+
+import com.ilyasse.foodordering.restaurant.application.port.OrderApprovalRepository
+import com.ilyasse.foodordering.restaurant.application.port.RestaurantRepository
+import com.ilyasse.foodordering.restaurant.application.saga.OrderSagaOutbox
+import com.ilyasse.foodordering.restaurant.application.saga.toRestaurantApprovalResponse
+
+import com.ilyasse.foodordering.restaurant.domain.RestaurantDomainService
+import com.ilyasse.foodordering.restaurant.domain.Restaurant
+import com.ilyasse.foodordering.restaurant.domain.RestaurantNotFoundException
+import org.slf4j.LoggerFactory
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+
+/**
+ * Runs an approval request in one transaction: the approval and its response are saved together. The response is
+ * sent by Debezium once it is committed (see [OrderSagaOutbox]).
+ *
+ * A request can arrive twice (Kafka delivers at least once). If it was already answered, the response is sent
+ * again instead of deciding twice; order_saga's unique index stops two concurrent copies.
+ */
+@Service
+internal class HandleRestaurantApprovalRequestService(
+    private val restaurantDomainService: RestaurantDomainService,
+    private val restaurantRepository: RestaurantRepository,
+    private val orderApprovalRepository: OrderApprovalRepository,
+    private val orderSagaOutbox: OrderSagaOutbox,
+) : HandleRestaurantApprovalRequestUseCase {
+    private val logger = LoggerFactory.getLogger(javaClass)
+
+    @Transactional
+    override fun approveOrder(restaurantApprovalRequest: RestaurantApprovalRequest) {
+        if (resendIfAlreadyAnswered(restaurantApprovalRequest)) return
+
+        logger.info("Processing restaurant approval for order id: {}", restaurantApprovalRequest.orderId)
+        val restaurant = findRestaurant(restaurantApprovalRequest)
+        val failureMessages = mutableListOf<String>()
+        val orderApprovalEvent = restaurantDomainService.validateOrder(restaurant, failureMessages)
+        orderApprovalRepository.save(orderApprovalEvent.orderApproval)
+        orderSagaOutbox.add(restaurantApprovalRequest.sagaId, orderApprovalEvent.toRestaurantApprovalResponse())
+    }
+
+    /** The order as the request describes it, completed with the restaurant's own data (active, prices, availability). */
+    private fun findRestaurant(restaurantApprovalRequest: RestaurantApprovalRequest): Restaurant {
+        val restaurant = restaurantApprovalRequest.toDomain()
+        val restaurantInformation = restaurantRepository.findRestaurantInformation(restaurant) ?: run {
+            logger.error("Restaurant with id: {} could not be found!", restaurant.id.value)
+            throw RestaurantNotFoundException("Restaurant with id: ${restaurant.id.value} could not be found!")
+        }
+        restaurant.confirmRestaurantInformation(restaurantInformation.active, restaurantInformation.orderDetail.products)
+        return restaurant
+    }
+
+    /** This request was already answered: send the response again (order-service may have missed it). */
+    private fun resendIfAlreadyAnswered(restaurantApprovalRequest: RestaurantApprovalRequest): Boolean {
+        val response = orderSagaOutbox.findResponse(restaurantApprovalRequest.sagaId) ?: return false
+        logger.info(
+            "Approval request with saga id: {} is already answered, sending the response again",
+            restaurantApprovalRequest.sagaId,
+        )
+        orderSagaOutbox.resend(restaurantApprovalRequest.sagaId, response)
+        return true
+    }
+}

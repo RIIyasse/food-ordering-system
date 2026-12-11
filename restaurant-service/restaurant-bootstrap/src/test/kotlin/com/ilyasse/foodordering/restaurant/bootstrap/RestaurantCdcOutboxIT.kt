@@ -4,10 +4,10 @@ import com.ilyasse.foodordering.common.domain.valueobject.OrderApprovalStatus
 import com.ilyasse.foodordering.common.domain.valueobject.RestaurantOrderStatus
 import com.ilyasse.foodordering.common.test.NoKafka
 import com.ilyasse.foodordering.kafka.order.avro.model.RestaurantApprovalResponseAvroModel
-import com.ilyasse.foodordering.restaurant.application.port.output.persistence.RestaurantRepository
-import com.ilyasse.foodordering.restaurant.application.usecase.restaurantapproval.HandleRestaurantApprovalRequestUseCase
-import com.ilyasse.foodordering.restaurant.application.usecase.restaurantapproval.dto.ProductDTO
-import com.ilyasse.foodordering.restaurant.application.usecase.restaurantapproval.dto.RestaurantApprovalRequest
+import com.ilyasse.foodordering.restaurant.application.command.restaurantapproval.HandleRestaurantApprovalRequestUseCase
+import com.ilyasse.foodordering.restaurant.application.command.restaurantapproval.ProductDTO
+import com.ilyasse.foodordering.restaurant.application.command.restaurantapproval.RestaurantApprovalRequest
+import com.ilyasse.foodordering.restaurant.application.port.RestaurantRepository
 import io.confluent.kafka.serializers.KafkaAvroDeserializer
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach

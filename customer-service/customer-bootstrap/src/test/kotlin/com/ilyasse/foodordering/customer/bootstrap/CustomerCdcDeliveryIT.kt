@@ -2,15 +2,15 @@ package com.ilyasse.foodordering.customer.bootstrap
 
 import com.ilyasse.foodordering.common.domain.result.Result
 import com.ilyasse.foodordering.common.test.OutboxCdcPlatform
-import com.ilyasse.foodordering.customer.application.outbox.CustomerEventPayload
-import com.ilyasse.foodordering.customer.application.outbox.CustomerEventType
-import com.ilyasse.foodordering.customer.application.port.output.messaging.CustomerEventPublisher
-import com.ilyasse.foodordering.customer.application.usecase.createcustomer.CreateCustomerUseCase
-import com.ilyasse.foodordering.customer.application.usecase.createcustomer.dto.CreateCustomerCommand
-import com.ilyasse.foodordering.customer.application.usecase.deletecustomer.DeleteCustomerUseCase
-import com.ilyasse.foodordering.customer.application.usecase.deletecustomer.dto.DeleteCustomerCommand
-import com.ilyasse.foodordering.customer.application.usecase.updatecustomer.UpdateCustomerUseCase
-import com.ilyasse.foodordering.customer.application.usecase.updatecustomer.dto.UpdateCustomerCommand
+import com.ilyasse.foodordering.customer.application.command.createcustomer.CreateCustomerCommand
+import com.ilyasse.foodordering.customer.application.command.createcustomer.CreateCustomerUseCase
+import com.ilyasse.foodordering.customer.application.command.deletecustomer.DeleteCustomerCommand
+import com.ilyasse.foodordering.customer.application.command.deletecustomer.DeleteCustomerUseCase
+import com.ilyasse.foodordering.customer.application.command.updatecustomer.UpdateCustomerCommand
+import com.ilyasse.foodordering.customer.application.command.updatecustomer.UpdateCustomerUseCase
+import com.ilyasse.foodordering.customer.application.event.CustomerEventPayload
+import com.ilyasse.foodordering.customer.application.event.CustomerEventType
+import com.ilyasse.foodordering.customer.application.port.CustomerEventPublisher
 import com.ilyasse.foodordering.kafka.order.avro.model.CustomerAvroModel
 import io.confluent.kafka.serializers.KafkaAvroDeserializer
 import org.apache.kafka.clients.admin.Admin

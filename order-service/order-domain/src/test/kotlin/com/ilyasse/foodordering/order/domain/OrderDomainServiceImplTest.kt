@@ -4,14 +4,7 @@ import com.ilyasse.foodordering.common.domain.valueobject.CustomerId
 import com.ilyasse.foodordering.common.domain.valueobject.Money
 import com.ilyasse.foodordering.common.domain.valueobject.OrderStatus
 import com.ilyasse.foodordering.common.domain.valueobject.RestaurantId
-import com.ilyasse.foodordering.order.domain.entity.Order
-import com.ilyasse.foodordering.order.domain.entity.OrderItem
-import com.ilyasse.foodordering.order.domain.entity.Restaurant
-import com.ilyasse.foodordering.order.domain.exception.OrderDomainException
-import com.ilyasse.foodordering.order.domain.valueobject.OrderItemId
-import com.ilyasse.foodordering.order.domain.valueobject.Product
-import com.ilyasse.foodordering.order.domain.valueobject.ProductId
-import com.ilyasse.foodordering.order.domain.valueobject.StreetAddress
+
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatExceptionOfType
 import org.junit.jupiter.api.Test

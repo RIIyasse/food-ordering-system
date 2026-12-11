@@ -1,7 +1,7 @@
 package com.ilyasse.foodordering.restaurant.application.saga
 
 import com.ilyasse.foodordering.common.domain.valueobject.OrderApprovalStatus
-import com.ilyasse.foodordering.restaurant.application.outbox.order.RestaurantApprovalResponsePayload
+
 import java.util.UUID
 import kotlin.time.Instant
 

@@ -2,7 +2,7 @@ package com.ilyasse.foodordering.order.bootstrap
 
 import com.ilyasse.foodordering.kafka.order.avro.model.CustomerAvroModel
 import com.ilyasse.foodordering.kafka.order.avro.model.CustomerEventType
-import com.ilyasse.foodordering.order.application.port.output.persistence.CustomerRepository
+import com.ilyasse.foodordering.order.application.port.CustomerRepository
 import io.confluent.kafka.serializers.KafkaAvroSerializer
 import org.apache.kafka.clients.admin.Admin
 import org.apache.kafka.clients.admin.NewTopic

@@ -3,19 +3,12 @@ package com.ilyasse.foodordering.payment.bootstrap
 import com.ilyasse.foodordering.common.domain.valueobject.PaymentOrderStatus
 import com.ilyasse.foodordering.common.domain.valueobject.PaymentStatus
 import com.ilyasse.foodordering.common.test.NoKafka
-import com.ilyasse.foodordering.payment.application.exception.PaymentApplicationServiceException
-import com.ilyasse.foodordering.payment.application.port.output.messaging.order.PaymentResponsePublisher
-import com.ilyasse.foodordering.payment.application.port.output.persistence.CreditEntryRepository
-import com.ilyasse.foodordering.payment.application.usecase.paymentrequest.HandlePaymentRequestUseCase
-import com.ilyasse.foodordering.payment.application.usecase.paymentrequest.dto.PaymentRequest
-import com.ilyasse.foodordering.payment.domain.exception.PaymentNotFoundException
-import java.math.BigDecimal
-import java.sql.SQLException
-import java.util.UUID
-import java.util.concurrent.CyclicBarrier
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit.SECONDS
-import kotlin.time.Clock
+import com.ilyasse.foodordering.payment.application.PaymentApplicationServiceException
+import com.ilyasse.foodordering.payment.application.command.paymentrequest.HandlePaymentRequestUseCase
+import com.ilyasse.foodordering.payment.application.command.paymentrequest.PaymentRequest
+import com.ilyasse.foodordering.payment.application.port.CreditEntryRepository
+import com.ilyasse.foodordering.payment.application.port.PaymentResponsePublisher
+import com.ilyasse.foodordering.payment.domain.PaymentNotFoundException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
@@ -23,8 +16,8 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
-import org.mockito.kotlin.eq
 import org.mockito.kotlin.doAnswer
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
@@ -40,6 +33,13 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
+import java.math.BigDecimal
+import java.sql.SQLException
+import java.util.UUID
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit.SECONDS
+import kotlin.time.Clock
 
 /**
  * The payment requests on a real PostgreSQL: a request must move the customer's credit at most once, however often

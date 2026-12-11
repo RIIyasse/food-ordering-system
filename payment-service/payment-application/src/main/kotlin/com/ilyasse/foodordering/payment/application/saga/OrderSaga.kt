@@ -1,7 +1,7 @@
 package com.ilyasse.foodordering.payment.application.saga
 
 import com.ilyasse.foodordering.common.domain.valueobject.PaymentStatus
-import com.ilyasse.foodordering.payment.application.outbox.order.PaymentResponsePayload
+
 import java.util.UUID
 import kotlin.time.Instant
 

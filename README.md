@@ -108,7 +108,21 @@ adapters/
   <service>-adapter-persistence  JPA entities and *RepositoryImpl (output)
   order-adapter-ai               the LLM client (order-service only)
 <service>-bootstrap     Spring Boot application, configuration, Flyway migrations, integration tests.
-<service>-bom           the versions of the service's modules (bill of materials).
+```
+
+Inside a module, the folders are named after the business, not after a kind of class (no `entity/`, `dto/`,
+`mapper/` folders):
+
+```
+<service>-domain        .../domain/            the aggregates, their events and exceptions, in one package
+<service>-application   .../application/
+                          command/<usecase>/   a use case that changes state: its command, input port and service
+                          query/<usecase>/     a use case that only reads (CQS)
+                          saga/                the saga steps, and the requests and responses they send
+                          port/                the output ports (*Repository, *Publisher, ...)
+adapters/*-persistence  .../persistence/<aggregate>/   the JPA entity, Spring Data repository, mapper and adapter
+adapters/*-messaging    .../messaging/                 the Kafka listeners, *CdcPublisher, Avro mapper, config
+common/common-persistence  BaseEntity (identity-based equals/hashCode), shared by every persistence adapter
 ```
 
 ### Technology

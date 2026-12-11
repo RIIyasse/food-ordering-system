@@ -1,7 +1,7 @@
 package com.ilyasse.foodordering.order.application.saga.restaurantapproval
 
 import com.ilyasse.foodordering.common.domain.valueobject.OrderStatus
-import com.ilyasse.foodordering.order.domain.entity.Order
+import com.ilyasse.foodordering.order.domain.Order
 import com.ilyasse.foodordering.saga.SagaStatus
 import java.time.ZonedDateTime
 import java.util.UUID

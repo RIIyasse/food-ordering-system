@@ -4,9 +4,9 @@ import com.ilyasse.foodordering.common.domain.valueobject.PaymentOrderStatus
 import com.ilyasse.foodordering.common.domain.valueobject.PaymentStatus
 import com.ilyasse.foodordering.common.test.NoKafka
 import com.ilyasse.foodordering.kafka.order.avro.model.PaymentResponseAvroModel
-import com.ilyasse.foodordering.payment.application.port.output.persistence.CreditEntryRepository
-import com.ilyasse.foodordering.payment.application.usecase.paymentrequest.HandlePaymentRequestUseCase
-import com.ilyasse.foodordering.payment.application.usecase.paymentrequest.dto.PaymentRequest
+import com.ilyasse.foodordering.payment.application.command.paymentrequest.HandlePaymentRequestUseCase
+import com.ilyasse.foodordering.payment.application.command.paymentrequest.PaymentRequest
+import com.ilyasse.foodordering.payment.application.port.CreditEntryRepository
 import io.confluent.kafka.serializers.KafkaAvroDeserializer
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach

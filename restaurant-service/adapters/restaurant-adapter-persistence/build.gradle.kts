@@ -13,6 +13,7 @@ allOpen {
 }
 
 dependencies {
+    implementation(projects.common.commonPersistence) // BaseEntity
     implementation(projects.restaurantService.restaurantApplication)
     implementation(projects.restaurantService.restaurantDomain) // domain entities for the mappers, OrderApprovalStatus (via common-domain)
     implementation(libs.springBootStarterDataJpa)

@@ -3,27 +3,20 @@ package com.ilyasse.foodordering.restaurant.bootstrap
 import com.ilyasse.foodordering.common.domain.valueobject.OrderApprovalStatus
 import com.ilyasse.foodordering.common.domain.valueobject.RestaurantOrderStatus
 import com.ilyasse.foodordering.common.test.NoKafka
-import com.ilyasse.foodordering.restaurant.application.port.output.messaging.order.RestaurantApprovalResponsePublisher
-import com.ilyasse.foodordering.restaurant.application.port.output.persistence.RestaurantRepository
-import com.ilyasse.foodordering.restaurant.application.usecase.restaurantapproval.HandleRestaurantApprovalRequestUseCase
-import com.ilyasse.foodordering.restaurant.application.usecase.restaurantapproval.dto.ProductDTO
-import com.ilyasse.foodordering.restaurant.application.usecase.restaurantapproval.dto.RestaurantApprovalRequest
-import com.ilyasse.foodordering.restaurant.domain.exception.RestaurantNotFoundException
-import java.math.BigDecimal
-import java.sql.SQLException
-import java.util.UUID
-import java.util.concurrent.CyclicBarrier
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit.SECONDS
-import kotlin.time.Clock
+import com.ilyasse.foodordering.restaurant.application.command.restaurantapproval.HandleRestaurantApprovalRequestUseCase
+import com.ilyasse.foodordering.restaurant.application.command.restaurantapproval.ProductDTO
+import com.ilyasse.foodordering.restaurant.application.command.restaurantapproval.RestaurantApprovalRequest
+import com.ilyasse.foodordering.restaurant.application.port.RestaurantApprovalResponsePublisher
+import com.ilyasse.foodordering.restaurant.application.port.RestaurantRepository
+import com.ilyasse.foodordering.restaurant.domain.RestaurantNotFoundException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
-import org.mockito.kotlin.eq
 import org.mockito.kotlin.doAnswer
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.never
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
@@ -39,6 +32,13 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
+import java.math.BigDecimal
+import java.sql.SQLException
+import java.util.UUID
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit.SECONDS
+import kotlin.time.Clock
 
 /**
  * The approval requests on a real PostgreSQL, against the restaurants and products of the seed data (R__seed_data.sql): a request

@@ -1,9 +1,9 @@
 package com.ilyasse.foodordering.order.bootstrap
 
 import com.ilyasse.foodordering.common.test.NoKafka
-import com.ilyasse.foodordering.order.application.port.output.persistence.CustomerRepository
-import com.ilyasse.foodordering.order.application.usecase.synccustomer.HandleCustomerEventUseCase
-import com.ilyasse.foodordering.order.application.usecase.synccustomer.dto.CustomerSnapshot
+import com.ilyasse.foodordering.order.application.command.synccustomer.CustomerSnapshot
+import com.ilyasse.foodordering.order.application.command.synccustomer.HandleCustomerEventUseCase
+import com.ilyasse.foodordering.order.application.port.CustomerRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested

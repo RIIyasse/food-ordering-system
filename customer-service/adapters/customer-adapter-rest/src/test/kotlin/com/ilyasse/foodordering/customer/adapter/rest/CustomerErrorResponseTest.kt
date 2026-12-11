@@ -1,6 +1,6 @@
 package com.ilyasse.foodordering.customer.adapter.rest
 
-import com.ilyasse.foodordering.customer.application.error.CustomerError
+import com.ilyasse.foodordering.customer.application.CustomerError
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpStatus

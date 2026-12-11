@@ -50,7 +50,6 @@ enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 // order-service is an aggregator: it groups modules but produces no jar
 // (like a Maven parent with <packaging>pom</packaging>).
 include(":order-service")
-include(":order-service:order-bom")
 include(":order-service:order-domain")
 include(":order-service:order-application")
 // adapters is an aggregator too: it groups the adapter modules (the outside of the hexagon).
@@ -61,9 +60,8 @@ include(":order-service:adapters:order-adapter-messaging")
 include(":order-service:adapters:order-adapter-ai")
 include(":order-service:order-bootstrap")
 
-// payment-service: same layout as order-service (domain, application, adapters, bootstrap, bom).
+// payment-service: same layout as order-service (domain, application, adapters, bootstrap).
 include(":payment-service")
-include(":payment-service:payment-bom")
 include(":payment-service:payment-domain")
 include(":payment-service:payment-application")
 include(":payment-service:adapters")
@@ -71,9 +69,8 @@ include(":payment-service:adapters:payment-adapter-persistence")
 include(":payment-service:adapters:payment-adapter-messaging")
 include(":payment-service:payment-bootstrap")
 
-// restaurant-service: same layout as order-service (domain, application, adapters, bootstrap, bom).
+// restaurant-service: same layout as order-service (domain, application, adapters, bootstrap).
 include(":restaurant-service")
-include(":restaurant-service:restaurant-bom")
 include(":restaurant-service:restaurant-domain")
 include(":restaurant-service:restaurant-application")
 include(":restaurant-service:adapters")
@@ -85,6 +82,7 @@ include(":restaurant-service:restaurant-bootstrap")
 include(":common")
 include(":common:common-domain")
 include(":common:common-application")
+include(":common:common-persistence") // BaseEntity, shared by the persistence adapters
 include(":common:common-test") // test support (RestartKeepsDataIT), used as testImplementation only
 
 // infrastructure is a separate Gradle build with its own settings, versions and modules (kafka and its modules).
@@ -92,9 +90,8 @@ include(":common:common-test") // test support (RestartKeepsDataIT), used as tes
 // `implementation("com.ilyasse.foodordering:kafka-consumer")`, and Gradle builds them from source.
 includeBuild("infrastructure")
 
-// customer-service: same layout as order-service (domain, application, adapters, bootstrap, bom).
+// customer-service: same layout as order-service (domain, application, adapters, bootstrap).
 include(":customer-service")
-include(":customer-service:customer-bom")
 include(":customer-service:customer-domain")
 include(":customer-service:customer-application")
 include(":customer-service:adapters")

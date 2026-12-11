@@ -13,6 +13,7 @@ allOpen {
 }
 
 dependencies {
+    implementation(projects.common.commonPersistence) // BaseEntity
     implementation(projects.paymentService.paymentApplication)
     implementation(projects.paymentService.paymentDomain) // domain entities for the mappers, PaymentStatus (via common-domain)
     implementation(libs.springBootStarterDataJpa)

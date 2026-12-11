@@ -1,10 +1,7 @@
 package com.ilyasse.foodordering.restaurant.domain
 
 import com.ilyasse.foodordering.common.domain.valueobject.OrderApprovalStatus
-import com.ilyasse.foodordering.restaurant.domain.entity.Restaurant
-import com.ilyasse.foodordering.restaurant.domain.event.OrderApprovalEvent
-import com.ilyasse.foodordering.restaurant.domain.event.OrderApprovedEvent
-import com.ilyasse.foodordering.restaurant.domain.event.OrderRejectedEvent
+
 import org.slf4j.LoggerFactory
 
 class RestaurantDomainServiceImpl : RestaurantDomainService {

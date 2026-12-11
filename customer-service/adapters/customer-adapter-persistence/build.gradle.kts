@@ -13,6 +13,7 @@ allOpen {
 }
 
 dependencies {
+    implementation(projects.common.commonPersistence) // BaseEntity
     implementation(projects.customerService.customerApplication)
     implementation(projects.customerService.customerDomain) // Customer for the mapper, CustomerId (via common-domain)
     implementation(libs.springBootStarterDataJpa)

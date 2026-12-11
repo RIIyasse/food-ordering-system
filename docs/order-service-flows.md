@@ -295,23 +295,21 @@ extra hop to read, so leave it out.
 order-service/
 ├── order-domain/                      Order, OrderDomainService, domain events
 ├── order-application/.../application/
-│   ├── usecase/
+│   ├── command/
 │   │   ├── createorder/               CreateOrderUseCase, CreateOrderService, CreateOrderTransaction
-│   │   ├── trackorder/                TrackOrderUseCase, TrackOrderService
 │   │   └── synccustomer/              HandleCustomerEventUseCase, HandleCustomerEventService (ADR-0001)
+│   ├── query/
+│   │   └── trackorder/                TrackOrderUseCase, TrackOrderService
 │   ├── saga/
 │   │   ├── payment/                   HandlePaymentResponseUseCase, PaymentSagaStep, PaymentSagaStore,
-│   │   │                              PaymentSaga, dto/PaymentResponse
+│   │   │                              PaymentSaga, PaymentResponse, PaymentRequestPayload, PaymentRequestMapper.kt
 │   │   ├── restaurantapproval/        same shape, RestaurantApproval… names
 │   │   └── SagaStatusMapper.kt
-│   ├── outbox/
-│   │   ├── payment/                   PaymentRequestPayload, PaymentRequestMapper.kt
-│   │   └── restaurantapproval/        RestaurantApprovalRequestPayload, RestaurantApprovalRequestMapper.kt
-│   └── port/output/                   persistence/ (…Repository), messaging/ (…Publisher), ai/
+│   └── port/                          …Repository, …Publisher, OrderNoteInterpreter
 └── adapters/
     ├── order-adapter-rest/            OrderController
-    ├── order-adapter-messaging/       listener/kafka/…KafkaListener (incl. CustomerKafkaListener), publisher/cdc/…CdcPublisher,
-    │                                  config/OrderOutboxEventConfig (the schemas), mapper/AvroMapper.kt
+    ├── order-adapter-messaging/       …KafkaListener (incl. CustomerKafkaListener), …CdcPublisher,
+    │                                  OrderOutboxEventConfig (the schemas), AvroMapper.kt
     ├── order-adapter-persistence/     order/, customer/, restaurant/, saga/payment/, saga/restaurantapproval/
     └── order-adapter-ai/              AIOrderNoteInterpreter
 ```

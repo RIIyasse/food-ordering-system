@@ -2,12 +2,12 @@ package com.ilyasse.foodordering.customer.adapter.rest
 
 import com.ilyasse.foodordering.application.log.Loggable
 import com.ilyasse.foodordering.common.domain.result.fold
-import com.ilyasse.foodordering.customer.application.usecase.createcustomer.CreateCustomerUseCase
-import com.ilyasse.foodordering.customer.application.usecase.createcustomer.dto.CreateCustomerCommand
-import com.ilyasse.foodordering.customer.application.usecase.deletecustomer.DeleteCustomerUseCase
-import com.ilyasse.foodordering.customer.application.usecase.deletecustomer.dto.DeleteCustomerCommand
-import com.ilyasse.foodordering.customer.application.usecase.updatecustomer.UpdateCustomerUseCase
-import com.ilyasse.foodordering.customer.application.usecase.updatecustomer.dto.UpdateCustomerCommand
+import com.ilyasse.foodordering.customer.application.command.createcustomer.CreateCustomerCommand
+import com.ilyasse.foodordering.customer.application.command.createcustomer.CreateCustomerUseCase
+import com.ilyasse.foodordering.customer.application.command.deletecustomer.DeleteCustomerCommand
+import com.ilyasse.foodordering.customer.application.command.deletecustomer.DeleteCustomerUseCase
+import com.ilyasse.foodordering.customer.application.command.updatecustomer.UpdateCustomerCommand
+import com.ilyasse.foodordering.customer.application.command.updatecustomer.UpdateCustomerUseCase
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.DeleteMapping

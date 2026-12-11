@@ -7,28 +7,20 @@ import com.ilyasse.foodordering.common.domain.valueobject.OrderStatus
 import com.ilyasse.foodordering.common.domain.valueobject.PaymentStatus
 import com.ilyasse.foodordering.common.domain.valueobject.RestaurantId
 import com.ilyasse.foodordering.common.test.NoKafka
-import com.ilyasse.foodordering.order.application.outbox.payment.PaymentRequestPayload
-import com.ilyasse.foodordering.order.application.outbox.restaurantapproval.RestaurantApprovalRequestPayload
-import com.ilyasse.foodordering.order.application.port.output.persistence.OrderRepository
+import com.ilyasse.foodordering.order.application.port.OrderRepository
 import com.ilyasse.foodordering.order.application.saga.payment.HandlePaymentResponseUseCase
+import com.ilyasse.foodordering.order.application.saga.payment.PaymentRequestPayload
+import com.ilyasse.foodordering.order.application.saga.payment.PaymentResponse
 import com.ilyasse.foodordering.order.application.saga.payment.PaymentSagaStore
-import com.ilyasse.foodordering.order.application.saga.payment.dto.PaymentResponse
 import com.ilyasse.foodordering.order.application.saga.restaurantapproval.HandleRestaurantApprovalResponseUseCase
+import com.ilyasse.foodordering.order.application.saga.restaurantapproval.RestaurantApprovalRequestPayload
+import com.ilyasse.foodordering.order.application.saga.restaurantapproval.RestaurantApprovalResponse
 import com.ilyasse.foodordering.order.application.saga.restaurantapproval.RestaurantApprovalSagaStore
-import com.ilyasse.foodordering.order.application.saga.restaurantapproval.dto.RestaurantApprovalResponse
-import com.ilyasse.foodordering.order.domain.entity.Order
-import com.ilyasse.foodordering.order.domain.entity.OrderItem
-import com.ilyasse.foodordering.order.domain.valueobject.Product
-import com.ilyasse.foodordering.order.domain.valueobject.ProductId
+import com.ilyasse.foodordering.order.domain.Order
+import com.ilyasse.foodordering.order.domain.OrderItem
+import com.ilyasse.foodordering.order.domain.Product
+import com.ilyasse.foodordering.order.domain.ProductId
 import com.ilyasse.foodordering.saga.SagaStatus
-import java.sql.SQLException
-import java.time.ZoneOffset
-import java.time.ZonedDateTime
-import java.util.UUID
-import java.util.concurrent.CyclicBarrier
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit.SECONDS
-import kotlin.time.Clock
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.assertj.core.api.Assertions.catchThrowable
@@ -49,6 +41,14 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
+import java.sql.SQLException
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
+import java.util.UUID
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit.SECONDS
+import kotlin.time.Clock
 
 /**
  * The two guards of the saga rows (payment_saga, restaurant_approval_saga) against concurrent writers, on a real

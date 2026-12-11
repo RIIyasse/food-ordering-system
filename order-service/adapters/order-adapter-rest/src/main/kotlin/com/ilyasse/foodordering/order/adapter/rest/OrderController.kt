@@ -1,12 +1,12 @@
 package com.ilyasse.foodordering.order.adapter.rest
 
 import com.ilyasse.foodordering.application.log.Loggable
-import com.ilyasse.foodordering.order.application.usecase.createorder.CreateOrderUseCase
-import com.ilyasse.foodordering.order.application.usecase.createorder.dto.CreateOrderCommand
-import com.ilyasse.foodordering.order.application.usecase.createorder.dto.CreateOrderResponse
-import com.ilyasse.foodordering.order.application.usecase.trackorder.TrackOrderUseCase
-import com.ilyasse.foodordering.order.application.usecase.trackorder.dto.TrackOrderQuery
-import com.ilyasse.foodordering.order.application.usecase.trackorder.dto.TrackOrderResponse
+import com.ilyasse.foodordering.order.application.command.createorder.CreateOrderCommand
+import com.ilyasse.foodordering.order.application.command.createorder.CreateOrderResponse
+import com.ilyasse.foodordering.order.application.command.createorder.CreateOrderUseCase
+import com.ilyasse.foodordering.order.application.query.trackorder.TrackOrderQuery
+import com.ilyasse.foodordering.order.application.query.trackorder.TrackOrderResponse
+import com.ilyasse.foodordering.order.application.query.trackorder.TrackOrderUseCase
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable

@@ -13,6 +13,7 @@ allOpen {
 }
 
 dependencies {
+    implementation(projects.common.commonPersistence) // BaseEntity
     implementation(projects.orderService.orderApplication)
     implementation(projects.orderService.orderDomain) // domain entities for the mappers, OrderStatus (via common-domain)
     implementation("com.ilyasse.foodordering:saga")   // SagaStatus column of the saga tables

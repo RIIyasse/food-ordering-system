@@ -1,7 +1,7 @@
 package com.ilyasse.foodordering.customer.adapter.rest
 
 import com.ilyasse.foodordering.application.handler.ErrorDTO
-import com.ilyasse.foodordering.customer.application.error.CustomerError
+import com.ilyasse.foodordering.customer.application.CustomerError
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 

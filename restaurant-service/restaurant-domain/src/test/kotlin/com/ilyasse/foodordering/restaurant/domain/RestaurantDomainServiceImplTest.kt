@@ -5,12 +5,7 @@ import com.ilyasse.foodordering.common.domain.valueobject.OrderApprovalStatus
 import com.ilyasse.foodordering.common.domain.valueobject.OrderId
 import com.ilyasse.foodordering.common.domain.valueobject.OrderStatus
 import com.ilyasse.foodordering.common.domain.valueobject.RestaurantId
-import com.ilyasse.foodordering.restaurant.domain.entity.OrderDetail
-import com.ilyasse.foodordering.restaurant.domain.entity.Product
-import com.ilyasse.foodordering.restaurant.domain.entity.Restaurant
-import com.ilyasse.foodordering.restaurant.domain.event.OrderApprovedEvent
-import com.ilyasse.foodordering.restaurant.domain.event.OrderRejectedEvent
-import com.ilyasse.foodordering.restaurant.domain.valueobject.ProductId
+
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.util.UUID
