@@ -21,6 +21,7 @@ LOCAL="$ROOT/deploy/local"
 KUBECTL=(kubectl --context "kind-$CLUSTER")
 
 step() { printf '\n==> %s\n' "$*"; }
+SECONDS=0 # bash counts the seconds from here: the total time is printed at the end
 
 for tool in docker kind kubectl curl openssl; do
   command -v "$tool" >/dev/null || { echo "missing: $tool" >&2; exit 1; }
@@ -98,3 +99,4 @@ cat <<'EOF'
 customer-service: http://localhost/customers   order-service: http://localhost/orders
 Check the whole saga: see "Run on local Kubernetes (kind)" in the README. Stop with deploy/local/down.sh.
 EOF
+printf '\nThe cluster took %dmin %02ds to build.\n' $((SECONDS / 60)) $((SECONDS % 60))
