@@ -1,71 +1,258 @@
 # Food Ordering System
 
-## Run application
-### Run the infrastructure
-1. Run the Postgresql database
-```
-docker compose -f infrastructure/docker-compose/postgresql/docker-compose.yml up -d
-ui-url:  http://localhost:5050 (pass:admin)
-```
-2. Run the kafka cluster
-```
-docker compose -f infrastructure/docker-compose/kafka/docker-compose.yml up -d
-ui-url:  http://localhost:9000
-```
-### Run the application
-The database schemas are created by Flyway at each service's start (`db/migration` in each bootstrap module) and are
-kept across restarts. `bootRun` turns on the `dev` profile, which also adds demo customers, restaurants, products and
-credit (`db/seed-data`), and points the services at the docker-compose database and Kafka. In the IDE, set the
-active profile to `dev` in the run configuration: without it (or the environment variables below), a service stops at
-startup.
+A food ordering back end made of four microservices in Kotlin and Spring Boot. A customer orders food from a restaurant.
+The system takes the payment, asks the restaurant to approve the order, and cancels and refunds the order if a step fails.
+The services do not call each other. They exchange events through Kafka. Each service writes its events to an outbox
+table, and a relay in the same service sends them to Kafka every second.
 
-> **Existing local database (before Flyway):** Flyway refuses a schema that has tables but no `flyway_schema_history`.
-> Drop the four schemas once, then start the services:
+## Contents
+
+- [What the system does](#what-the-system-does)
+- [Architecture](#architecture)
+- [Patterns](#patterns)
+- [Requirements](#requirements)
+- [Run the services from the IDE (docker compose)](#run-the-services-from-the-ide-docker-compose)
+- [Run the whole system on local Kubernetes (kind)](#run-the-whole-system-on-local-kubernetes-kind)
+- [Configuration](#configuration)
+- [Build and test](#build-and-test)
+- [Database migrations](#database-migrations)
+- [Project layout](#project-layout)
+- [Documentation and decisions](#documentation-and-decisions)
+- [Known limits and open work](#known-limits-and-open-work)
+- [Rules for contributors](#rules-for-contributors)
+
+## What the system does
+
+| Service | Port (IDE) | Responsibility | API |
+|---|---|---|---|
+| **customer-service** | 8184 | Owns the customers. Publishes each change on the `customer` topic. | `POST /customers`, `PUT /customers/{id}`, `DELETE /customers/{id}` |
+| **order-service** | 8181 | Takes the orders and runs the order saga. Keeps a copy of the customers. | `POST /orders`, `GET /orders/{trackingId}` |
+| **payment-service** | 8182 | Takes the price from the customer's credit, or gives it back (refund). | Kafka only |
+| **restaurant-service** | 8183 | Approves or rejects an order: the restaurant must be active and the products available. | Kafka only |
+
+An order goes through these statuses:
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: POST /orders
+    PENDING --> PAID: payment completed
+    PENDING --> CANCELLED: payment failed
+    PAID --> APPROVED: restaurant approved
+    PAID --> CANCELLING: restaurant rejected, refund requested
+    CANCELLING --> CANCELLED: payment refunded
+    APPROVED --> [*]
+    CANCELLED --> [*]
+```
+
+Other functions:
+
+- **Order notes (AI).** An order can have free-text notes ("no onions, very spicy, ring twice"). order-service sends
+  them to an LLM (Groq, through Spring AI) and keeps the result as `OrderPreferences`: ingredients to remove or add,
+  spice level, special and delivery instructions. If the call fails, the order is created without preferences.
+- **Customer copy.** order-service keeps its own `customers` table, filled from the `customer` topic
+  ([ADR-0001](docs/adr/0001-sync-customer-data.md)). It never calls customer-service.
+- **Tracking.** `GET /orders/{trackingId}` gives the status and the failure messages of an order.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    client([client]) -->|HTTP| GW[Envoy Gateway<br/>on Kubernetes]
+    GW --> CS[customer-service]
+    GW --> OS[order-service]
+
+    subgraph PG[PostgreSQL: one instance, one schema per service]
+        CDB[(customer<br/>customer_outbox)]
+        ODB[(order<br/>payment_outbox<br/>restaurant_approval_outbox)]
+        PDB[(payment<br/>order_outbox)]
+        RDB[(restaurant<br/>order_outbox)]
+    end
+
+    CS <-->|data + outbox,<br/>relay every 1 s| CDB
+    OS <-->|data + outbox,<br/>relays every 1 s| ODB
+    PS[payment-service] <-->|data + outbox,<br/>relay every 1 s| PDB
+    RS[restaurant-service] <-->|data + outbox,<br/>relay every 1 s| RDB
+    OS -. reads the view<br/>order_restaurant_m_view .-> RDB
+
+    CS -->|relay sends| K[(Kafka)]
+    OS <-->|relays send,<br/>listeners read| K
+    PS <--> K
+    RS <--> K
+    SR[Schema Registry] --- K
+    OS -->|order notes| LLM[Groq LLM]
+```
+
+- **One schema per service** in one PostgreSQL instance. A service writes only to its own schema. The only exception is
+  temporary: order-service reads the restaurants through the view `restaurant.order_restaurant_m_view`, until the
+  databases are split.
+- **Kafka topics:** `payment-request`, `payment-response`, `restaurant-approval-request`,
+  `restaurant-approval-response`, `customer`. The messages are Avro, with their schemas in the Schema Registry.
+- **Outbox and relays:** each service writes its messages to its outbox tables as JSON, in the same transaction as its
+  data. A scheduled relay in the service reads the unsent rows every second, changes them into Avro and sends them to
+  Kafka. See [docs/saga.md](docs/saga.md) and [docs/order-service-flows.md](docs/order-service-flows.md).
+- **Deployment:** Kubernetes, the same images and manifests locally (kind) and in production (GKE, in progress)
+  ([ADR-0003](docs/adr/0003-kubernetes-deployment.md)). The operators are Envoy Gateway (HTTP), CloudNativePG
+  (PostgreSQL) and Strimzi (Kafka).
+
+### Inside a service: hexagonal architecture
+
+Each service has the same modules. A dependency always points inwards, to the domain.
+
+```
+<service>-domain        entities, value objects, domain services, domain events. No Spring, no database.
+<service>-application   usecase/   the use cases (input ports and services)
+                        saga/      the saga steps (order-service)
+                        outbox/    the outbox messages, their relays and cleaners
+                        port/      input and output ports (port/output: *Repository, *Publisher, ...)
+adapters/
+  <service>-adapter-rest         REST controllers           (input adapter)
+  <service>-adapter-messaging    Kafka listeners (input), *KafkaPublisher used by the relays (output)
+  <service>-adapter-persistence  JPA entities and *RepositoryImpl, with the outbox tables (output)
+  order-adapter-ai               the LLM client (order-service only)
+<service>-bootstrap     Spring Boot application, configuration, Flyway migrations, integration tests.
+<service>-bom           the versions of the service's modules (bill of materials).
+```
+
+### Technology
+
+| Area | Technology |
+|---|---|
+| Language and runtime | Kotlin 2.4, JDK 25 (Gradle downloads it: toolchain + foojay) |
+| Framework | Spring Boot 4.2, Spring Data JPA, Spring Kafka, Spring AI 2.1, Spring scheduling (relays) |
+| Build | Gradle 9.6 (wrapper), Kotlin DSL, convention plugins in `build-logic`, configuration cache |
+| Database | PostgreSQL 18, Flyway |
+| Messaging | Kafka (Confluent 8.4.1 images locally, Strimzi on Kubernetes), Avro 1.12, Confluent Schema Registry |
+| Images | Cloud Native Buildpacks (`bootBuildImage`), no Dockerfile |
+| Tests | JUnit 6, AssertJ, Mockito-Kotlin, Testcontainers |
+
+## Patterns
+
+| Pattern | Where | Why |
+|---|---|---|
+| **Hexagonal architecture** (ports and adapters) | Every service | The domain and the use cases do not depend on Spring, the database or Kafka. You can test them alone. |
+| **Domain-driven design** | `*-domain` modules | Aggregates (`Order`, `Payment`, `Restaurant`) keep their own rules. Domain events (`OrderCreatedEvent`, ...) describe what happened. |
+| **Orchestrated saga** | order-service (`PaymentSagaStep`, `RestaurantApprovalSagaStep`) | One order needs work in three services, with no distributed transaction. order-service drives each step and starts the compensation (refund, cancel). See [docs/saga.md](docs/saga.md). |
+| **Transactional outbox** | `*_outbox` tables | The data and its message are written in the same transaction: either both exist, or neither does. In order-service, the outbox row is also the saga state. |
+| **Polling publisher (relay)** | `*OutboxRelay`, `@Scheduled` every second | Sends the `STARTED` rows, waits for Kafka's acknowledgements, then marks them `COMPLETED`. |
+| **Competing relays** | `claim`: `SELECT … FOR UPDATE SKIP LOCKED` | Each replica runs its relays. A relay skips the rows that another relay has locked, so a row is not sent two times at once. |
+| **Retry with a limit** | `attempts`, `outbox-relay.max-attempts` | A send without acknowledgement is tried again on the next run. After 10 attempts the row is `FAILED`. |
+| **Idempotent consumer** | Outbox status lookups, a unique index and a `version` | A relay can send a message two times. A repeated message never changes a saga two times. |
+| **Optimistic locking** | `version` columns | Two copies of one message at the same time: one wins, the other fails and is skipped. |
+| **Data replication** | `customer` topic → `"order".customers` | order-service validates the customer without a synchronous call ([ADR-0001](docs/adr/0001-sync-customer-data.md)). |
+| **Result type** | customer-service use cases | Expected failures (unknown customer) return `Err` and give `404`. Exceptions are only for technical failures. |
+| **Schema per service** | PostgreSQL schemas | Each service owns its data. The split into separate databases comes later. |
+
+## Requirements
+
+| Tool | Version | For |
+|---|---|---|
+| Docker | recent, with about 8 GB of RAM free for kind | Images, Testcontainers, kind, docker compose |
+| kind, kubectl | recent | The local Kubernetes cluster |
+| curl, openssl | any | `up.sh`, `create-secrets.sh` |
+| JDK | none to install: Gradle gets JDK 25 | Build |
+| `GROQ_API_KEY` | optional | Order notes interpretation. Without it, orders are created without preferences. |
+
+Ports that must be free: `80` and `443` (kind), or `5432`, `5050`, `8081`, `9000`, the Kafka ports
+(`19092`, `29092`, `39092`) and `8181`–`8184` (docker compose and the IDE).
+
+## Run the services from the IDE (docker compose)
+
+Use this setup to debug a service. The system works end to end: the relays run inside the services, so the sagas and
+the customer sync work with only PostgreSQL and Kafka.
+
+1. Start the stacks: `infrastructure/start_services.sh` (stop them with `infrastructure/stop_services.sh`).
+
+   | Stack | Content | URL |
+   |---|---|---|
+   | `postgresql` | PostgreSQL 18, pgAdmin | `localhost:5432`, pgAdmin `http://localhost:5050` |
+   | `kafka` | 3 Kafka brokers, Schema Registry, Kafka UI, topic creation | Kafka UI `http://localhost:9000` |
+
+2. Build: `./gradlew build`
+3. Start the services. Start restaurant-service before order-service: its migrations create the view that
+   order-service reads, and order-service stops at startup without it.
+   ```
+   ./gradlew :restaurant-service:restaurant-bootstrap:bootRun   # http://localhost:8183
+   ./gradlew :order-service:order-bootstrap:bootRun             # http://localhost:8181
+   ./gradlew :payment-service:payment-bootstrap:bootRun         # http://localhost:8182
+   ./gradlew :customer-service:customer-bootstrap:bootRun       # http://localhost:8184
+   ```
+
+`bootRun` uses the `dev` profile. It connects the services to the docker-compose database and Kafka, and adds the demo
+customers, restaurants, products and credit (`db/seed-data`). In the IDE, set the active profile to `dev` in the run
+configuration. Without it (or the variables below), a service stops at startup.
+
+> **Database from before Flyway:** Flyway refuses a schema that has tables but no `flyway_schema_history`. Drop the
+> four schemas one time, then start the services:
 > `DROP SCHEMA IF EXISTS customer, "order", payment, restaurant CASCADE;`
 
-3. Build the project
-```
-./gradlew build
-```
-4. Run the customer application
-```
-./gradlew :customer-service:customer-bootstrap:bootRun
-url: http://localhost:8184
-```
-It creates, updates and deletes customers (`POST /customers`, `PUT /customers/{id}`, `DELETE /customers/{id}`) and
-publishes each change to the `customer` topic through an outbox table (`customer.customer_outbox`), sent every second by
-a scheduler. order-service consumes the topic to keep its own `customers` table up to date (see
-[ADR-0001](docs/adr/0001-sync-customer-data.md)).
-Its use cases return a `Result` (`Ok` or `Err`) for the expected failures: an unknown customer answers `404 Not Found`.
-Technical failures (the database down, ...) are still exceptions, for the controller advice.
-5. Run the restaurant application (before the order application: its migrations create the `restaurant` schema and
-   the `order_restaurant_m_view` view the order service reads; without the view, order-service stops at startup)
-```
-./gradlew :restaurant-service:restaurant-bootstrap:bootRun
-url: http://localhost:8183
-```
-It consumes the `restaurant-approval-request` topic and publishes the answers to `restaurant-approval-response`
-through an outbox table (`restaurant.order_outbox`), sent every second by a scheduler.
-6. Run the order application
-```
-./gradlew :order-service:order-bootstrap:bootRun
-url: http://localhost:8181
-```
-7. Run the payment application
-```
-./gradlew :payment-service:payment-bootstrap:bootRun
-url: http://localhost:8182
-```
-It consumes the `payment-request` topic and publishes the answers to `payment-response` through an outbox table
-(`payment.order_outbox`), sent every second by a scheduler.
+**A full saga**, for the demo customer `user_1` (500 of credit) at `restaurant_1`:
 
-Every service answers `/actuator/health/liveness`, `/actuator/health/readiness` (the Kubernetes probes) and
-`/actuator/info` on its port; no other Actuator endpoint is exposed. On SIGTERM it stops taking requests and gives
-each shutdown phase up to 20 seconds to finish.
+```
+curl -s -X POST localhost:8181/orders -H 'Content-Type: application/json' -d '{
+  "customerId": "d215b5f8-0249-4dc5-89a3-51fd148cfb41", "restaurantId": "d215b5f8-0249-4dc5-89a3-51fd148cfb45",
+  "price": 100.00,
+  "items": [{"productId": "d215b5f8-0249-4dc5-89a3-51fd148cfb48", "quantity": 2, "price": 50.00, "subTotal": 100.00}],
+  "address": {"street": "street_1", "city": "Paris", "postalCode": "75001"},
+  "orderNotes": "no onions, extra spicy"}'
+curl -s localhost:8181/orders/<orderTrackingId>    # PENDING, then PAID, then APPROVED within a few seconds
+```
 
-### Configuration
-`application.yml` holds no address and no password. They come from the `dev` profile on a developer's machine, and from
-environment variables in Kubernetes (Spring's relaxed binding), where the Deployments also set
+Each relay run adds up to 1 second, so a full saga takes up to about 4 seconds.
+
+**The customer sync:**
+
+```
+curl -i -X POST localhost:8184/customers -H 'Content-Type: application/json' \
+  -d '{"username":"user_3","firstName":"Third","lastName":"User"}'
+```
+
+Within a few seconds, the returned `customerId` is in `"order".customers`, and `POST localhost:8181/orders` accepts
+orders for it. After `DELETE localhost:8184/customers/{customerId}`, order-service rejects them again
+("Customer with id ... not found").
+
+Each service answers `/actuator/health/liveness`, `/actuator/health/readiness` and `/actuator/info`. No other Actuator
+endpoint is open. On SIGTERM, a service stops taking requests and gives each shutdown phase up to 20 seconds.
+
+## Run the whole system on local Kubernetes (kind)
+
+This setup is the nearest to production: the same images and manifests as GKE. Stop the docker-compose stacks first,
+to free port 80 and memory.
+
+```
+cp deploy/local/.env.example deploy/local/.env   # optional: set GROQ_API_KEY
+deploy/local/up.sh                               # about 10 minutes the first time
+deploy/local/down.sh                             # deletes the cluster and its data
+```
+
+`up.sh` does these steps:
+
+1. It creates the kind cluster (`deploy/local/kind-config.yaml`).
+2. It installs Envoy Gateway, CloudNativePG and Strimzi.
+3. It creates the secrets (`create-secrets.sh`: random database passwords).
+4. It starts PostgreSQL, Kafka and the Schema Registry.
+5. It builds the four images (`bootBuildImage`) and loads them into the cluster.
+6. It applies `deploy/overlays/local` (the services of `deploy/base`, with the demo rows).
+
+You can run it again after a code change: it rebuilds the images and restarts the services. Use `SKIP_BUILD=1` to
+keep the images that you already built.
+
+customer-service and order-service answer on `http://localhost` (`/customers`, `/orders`). payment-service and
+restaurant-service stay inside the cluster. The saga and the customer sync work as above, with `localhost` instead of
+`localhost:8181` and `localhost:8184`.
+
+**Look inside the cluster:**
+
+```
+kubectl get pods -n food-ordering
+kubectl logs -n food-ordering deploy/order-service -f          # JSON logs (k8s profile)
+kubectl exec -it -n food-ordering food-ordering-db-1 -- psql -d food_ordering   # as the postgres superuser
+kubectl exec -it -n food-ordering kafka-dual-role-0 -- bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
+```
+
+## Configuration
+
+`application.yml` has no address and no password. On a developer's computer they come from the `dev` profile. In
+Kubernetes they come from environment variables (Spring's relaxed binding), and the Deployments set
 `SPRING_PROFILES_ACTIVE=k8s`: JSON logs (Elastic Common Schema), INFO logging, no SQL logging, a Hikari pool of 5.
 
 | Variable | Services | Example (`dev` profile value) |
@@ -79,113 +266,114 @@ environment variables in Kubernetes (Spring's relaxed binding), where the Deploy
 | `KAFKA_CONFIG_SCHEMA_REGISTRY_URL` | all | `http://localhost:8081` |
 | `GROQ_API_KEY` | order-service (secret) | none: set it in the environment, also for `bootRun` |
 | `SPRING_FLYWAY_LOCATIONS` | all, optional | `classpath:db/migration,classpath:db/seed-data` to add the demo rows |
-| `OUTBOX_RELAY_BATCH_SIZE` | all, optional | `50` (the default): rows one relay run claims |
-| `OUTBOX_RELAY_SEND_TIMEOUT` | all, optional | `5s` (the default): how long a run waits for Kafka |
-| `OUTBOX_RELAY_MAX_ATTEMPTS` | all, optional | `10` (the default): sends before a row is `FAILED` |
+| `OUTBOX_RELAY_BATCH_SIZE` | all, optional | `50` (the default): the rows that one relay run claims |
+| `OUTBOX_RELAY_SEND_TIMEOUT` | all, optional | `5s` (the default): how long a run waits for Kafka, for the whole batch |
+| `OUTBOX_RELAY_MAX_ATTEMPTS` | all, optional | `10` (the default): the sends before a row is `FAILED` |
 
-The schema and the connection settings (`currentSchema`, `stringtype=unspecified`, ...) stay in each service's
-datasource URL: only the address changes between environments. A missing variable stops the service at startup.
+The relay interval is `<service>.outbox-scheduler-fixed-rate` (1000 ms) in each `application.yml`. The schema and the
+connection settings (`currentSchema`, `stringtype=unspecified`, ...) stay in each service's datasource URL. Only the
+address changes between environments. A missing variable stops the service at startup. Secrets are never in the
+repository (`deploy/local/.env` is ignored by git).
 
-The integration tests of the bootstrap modules start their own PostgreSQL with Testcontainers: they run with
-`./gradlew build` (or `test`) when Docker is running, and are skipped otherwise. The local database (step 1) and
-Kafka are not needed.
-Each bootstrap module also has a restart test (`*RestartIT`, tag `restart`): it starts the service twice on the same
-database and checks that the data written before the restart is still there.
-And a health test (`*HealthEndpointsIT`): the running service answers the Kubernetes probes and `/actuator/info`, and
-keeps the other Actuator endpoints off the web.
-```
-./gradlew :order-service:order-bootstrap:test :payment-service:payment-bootstrap:test :restaurant-service:restaurant-bootstrap:test :customer-service:customer-bootstrap:test
-```
+## Build and test
 
-### Database migrations
-- Change the schema with a new file in `db/migration`: `V2__short_description.sql`, `V3__...`. Never edit a `V` file
-  that already ran: Flyway checks its checksum and stops the service.
-- Keep each migration compatible with the code of the previous release (add a nullable column or one with a default;
-  drop or rename in a later release): during a rolling update, the old pods run on the new schema.
-- Demo rows go in `db/seed-data/R__seed_data.sql` (`ON CONFLICT (id) DO NOTHING`); Flyway runs it again only when the
-  file changes. Rows production needs too go in a `V` migration.
-- A new service adds its own restart test: a `*RestartIT` subclass of `RestartKeepsDataIT` (`common:common-test`) in its
-  bootstrap module, and a `*HealthEndpointsIT` subclass of `HealthEndpointsIT`.
-
-### Check the customer sync end to end
-With the infrastructure and the four services running:
 ```
-curl -i -X POST localhost:8184/customers -H 'Content-Type: application/json' \
-  -d '{"username":"user_3","firstName":"Third","lastName":"User"}'
-```
-Within a couple of seconds the returned `customerId` is in `"order".customers`, and `POST localhost:8181/orders` accepts
-orders for it. After `DELETE localhost:8184/customers/{customerId}`, order-service rejects them again
-("Customer with id ... not found").
-
-### Run on local Kubernetes (kind)
-The whole system in a local [kind](https://kind.sigs.k8s.io/) cluster, with the same images and manifests as
-production ([ADR-0003](docs/adr/0003-kubernetes-deployment.md)). Needs Docker with about 8 GB of RAM, `kind`, `kubectl`,
-`curl` and `openssl`; the docker-compose infrastructure is not used (stop it if it holds port 80).
-```
-cp deploy/local/.env.example deploy/local/.env   # optional: GROQ_API_KEY, to interpret order notes
-deploy/local/up.sh                               # about 10 minutes the first time (images, operators)
-deploy/local/down.sh                             # deletes the cluster and its data
-```
-`up.sh` creates the cluster (`deploy/local/kind-config.yaml`), installs Envoy Gateway, CloudNativePG and Strimzi,
-creates the secrets (`create-secrets.sh`: random database passwords), starts PostgreSQL, Kafka and the schema registry
-(`deploy/local/*`), builds the images, loads them into the cluster and applies `deploy/overlays/local` (the services of
-`deploy/base`, with the demo rows). Run it again after a code change: it rebuilds the images and restarts the services
-(`SKIP_BUILD=1` to reuse the images).
-
-customer-service and order-service answer on `http://localhost` (`/customers`, `/orders`); payment-service and
-restaurant-service stay inside the cluster. A whole saga, for the demo customer `user_1` (500 of credit) at
-`restaurant_1`:
-```
-curl -s -X POST localhost/orders -H 'Content-Type: application/json' -d '{
-  "customerId": "d215b5f8-0249-4dc5-89a3-51fd148cfb41", "restaurantId": "d215b5f8-0249-4dc5-89a3-51fd148cfb45",
-  "price": 100.00,
-  "items": [{"productId": "d215b5f8-0249-4dc5-89a3-51fd148cfb48", "quantity": 2, "price": 50.00, "subTotal": 100.00}],
-  "address": {"street": "street_1", "city": "Paris", "postalCode": "75001"}}'
-curl -s localhost/orders/<orderTrackingId>    # PENDING, then PAID, then APPROVED within a few seconds
-```
-The customer sync works the same way as above, with `localhost/customers` instead of `localhost:8184/customers`.
-
-Look inside the cluster:
-```
-kubectl get pods -n food-ordering
-kubectl logs -n food-ordering deploy/order-service -f          # JSON logs (k8s profile)
-kubectl exec -it -n food-ordering food-ordering-db-1 -- psql -d food_ordering   # as the postgres superuser
-kubectl exec -it -n food-ordering kafka-dual-role-0 -- bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
+./gradlew build                     # compile and run all the tests (Docker must run for the integration tests)
+./gradlew testAggregateTestReport   # one HTML report for all modules: build/reports/tests/test/aggregated-results/
+./gradlew moduleGraph               # the module dependency graph (Mermaid and Graphviz) in build/reports/module-graph/
+./gradlew bootBuildImage            # the four OCI images, com.ilyasse.foodordering/<service>.service:1.0.0-SNAPSHOT
 ```
 
+Test types:
 
-This project uses [Gradle](https://gradle.org/).
-To build and run the application, use the *Gradle* tool window by clicking the Gradle icon in the right-hand toolbar,
-or run it directly from the terminal:
+- **Unit tests** in the domain and application modules: no Spring, no Docker. They include the relays
+  (`CustomerOutboxRelayTest`, `OutboxSendsTest`: acknowledgements, timeouts, attempts) and the saga (`OrderSagaTest`).
+- **Integration tests** in the bootstrap modules (`*IT`). They start their own PostgreSQL with Testcontainers. When
+  Docker does not run, they are skipped. They do not need the docker-compose stacks.
+- **Outbox and sync tests** (`CustomerOutboxIT`, `CustomerSyncIT`): an event goes through the outbox and the relay, and
+  a customer reaches order-service.
+- **Concurrency tests** (`*ConcurrencyIT`, `OrderSagaConcurrencyTest`): the same message two times, also at the same
+  time, changes the saga only one time.
+- **Restart tests** (`*RestartIT`, tag `restart`): the service starts two times on the same database and keeps its data.
+- **Health tests** (`*HealthEndpointsIT`): the Kubernetes probes and `/actuator/info` answer, the other Actuator
+  endpoints are closed.
 
-* Run `./gradlew build` to only build the application.
-* Run `./gradlew check` to run all checks, including tests.
-* Run `./gradlew clean` to clean all build outputs.
+`bootBuildImage` builds the image again under the same tag. The old image then stays on your disk without a tag
+(`<none>`). Remove these images with
+`docker image prune --force --filter dangling=true --filter label=org.springframework.boot.version`.
 
-Note the usage of the Gradle Wrapper (`./gradlew`).
-This is the suggested way to use Gradle in production projects.
+## Database migrations
 
-[Learn more about the Gradle Wrapper](https://docs.gradle.org/current/userguide/gradle_wrapper.html).
+- Flyway creates and changes the schemas when a service starts (`db/migration` in each bootstrap module). The data
+  stays across restarts.
+- To change a schema, add a new file: `V3__short_description.sql`. Never edit a `V` file that already ran: Flyway
+  checks its checksum and stops the service.
+- Keep each migration compatible with the code of the previous release: add a nullable column or a column with a
+  default, and drop or rename in a later release. During a rolling update, the old pods run on the new schema.
+- Demo rows go in `db/seed-data/R__seed_data.sql` (`ON CONFLICT (id) DO NOTHING`). Flyway runs it again only when the
+  file changes. Rows that production needs too go in a `V` migration.
+- A new service adds a `*RestartIT` subclass of `RestartKeepsDataIT` (`common:common-test`) and a
+  `*HealthEndpointsIT` subclass of `HealthEndpointsIT` in its bootstrap module.
 
-[Learn more about Gradle tasks](https://docs.gradle.org/current/userguide/command_line_interface.html#common_tasks).
+## Project layout
 
-This project is a multi-module build. It currently contains the `order-service` module, made of
-`order-domain`, `order-application`, the `adapters` group (`order-adapter-rest`, `order-adapter-persistence`, `order-adapter-messaging`, `order-adapter-ai`),
-`order-bootstrap` and the `order-bom` bill of materials.
-Module versions are declared in `order-service/gradle.properties`.
-The `payment-service` module has the same layout: `payment-domain`, `payment-application`, the `adapters` group
-(`payment-adapter-persistence`, `payment-adapter-messaging`), `payment-bootstrap` and `payment-bom`
-(versions in `payment-service/gradle.properties`). `restaurant-service` follows it too: `restaurant-domain`,
-`restaurant-application`, `adapters` (`restaurant-adapter-persistence`, `restaurant-adapter-messaging`),
-`restaurant-bootstrap` and `restaurant-bom` (versions in `restaurant-service/gradle.properties`). So does
-`customer-service`: `customer-domain`, `customer-application`, `adapters` (`customer-adapter-rest`,
-`customer-adapter-persistence`, `customer-adapter-messaging`), `customer-bootstrap` and `customer-bom`
-(versions in `customer-service/gradle.properties`).
-The `infrastructure` build holds the modules shared by the services: `kafka` (config data, consumer, producer, Avro model),
-`outbox` and `saga`.
-The services work together through the order saga: see [docs/saga.md](docs/saga.md) for the events they
-exchange and what happens when a payment fails or a restaurant rejects an order.
-The shared build logic was extracted to convention plugins located in the `build-logic` included build (shared with `infrastructure`).
+```
+build-logic/        convention plugins (kotlin-jvm, kotlin-module, module-versioning) and the version catalog
+common/             shared code: common-domain (DDD base types, value objects, Result), common-application
+                    (exception handler, logging), common-test (test helpers)
+infrastructure/     a second Gradle build: kafka (config data, consumer, producer, Avro model), outbox (OutboxStatus,
+                    relay helpers, scheduling), saga
+  docker-compose/   for the IDE: postgresql (+ pgAdmin), kafka (+ Schema Registry, Kafka UI)
+  start_services.sh, stop_services.sh
+customer-service/   order-service/   payment-service/   restaurant-service/   (the layout above)
+deploy/
+  base/             Kustomize manifests of the four services
+  overlays/local/   the kind overlay (demo rows)
+  local/            up.sh, down.sh, kind, PostgreSQL, Kafka, Envoy Gateway
+docs/               design documents, ADRs and plans
+.report/            local HTML reports (ignored by git)
+```
 
-This project uses a version catalog (see `gradle/libs.versions.toml`) to declare and version dependencies
-and both a build cache and a configuration cache (see `gradle.properties`).
+Each service declares its module versions in `<service>/gradle.properties`.
+
+## Documentation and decisions
+
+| Document | Content |
+|---|---|
+| [docs/saga.md](docs/saga.md) | The order saga: the events, the topics, the outbox, the four scenarios and the failure cases |
+| [docs/order-service-flows.md](docs/order-service-flows.md) | The flows inside order-service, its glossary (outbox, relay, cleaner) and naming rules |
+| [docs/adr/](docs/adr/README.md) | Architecture decision records, with their status |
+| [docs/plans/](docs/plans/) | The work plan of each ADR |
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0001](docs/adr/0001-sync-customer-data.md) | Copy the customer data from customer-service to order-service through Kafka | accepted |
+| [0002](docs/adr/0002-order-status-history.md) | Keep each order status change in a history table | proposed |
+| [0003](docs/adr/0003-kubernetes-deployment.md) | Run on Kubernetes: kind locally, GKE in production, one set of manifests | accepted |
+
+## Known limits and open work
+
+- **A `FAILED` row stops its saga.** After 10 failed sends, the relay does not send the row again. A person must find
+  it and repair it: `SELECT * FROM <schema>.<outbox> WHERE outbox_status = 'FAILED'`.
+- **The relays cost time and database work.** Each relay adds up to 1 second per step. Each relay of each replica
+  queries its table every second, also when there is nothing to send, and keeps its row locks while Kafka answers.
+- **A new customer cannot pay.** A customer created with `POST /customers` has no credit entry in payment-service.
+  payment-service then fails the request instead of answering `FAILED`, and the order stays `PENDING`.
+- **No timeout for a stuck order.** An order that gets no answer stays `PENDING`, `PAID` or `CANCELLING`.
+- **A failed refund is not handled** (scenario 4 of [docs/saga.md](docs/saga.md)).
+- **Shared database.** order-service reads restaurant-service's view until the databases are split.
+- **Production:** the GKE deployment is still to do (PLAN-0003).
+- **Next step:** ADR-0004, on the branch `feature/outbox-cdc-debezium`, replaces the relays with Debezium (change data
+  capture from the WAL).
+
+## Rules for contributors
+
+- **Decisions:** write an ADR for each architecture decision, and a plan with the same number for its work
+  (templates in `docs/adr/templates` and `docs/plans/templates`). Tick the tasks in the plan, never in the ADR.
+- **Change by a clean cut:** replace the old behaviour in one change. Do not keep the old and the new code behind a flag.
+- **Events:** never send to Kafka from a use case. Write an outbox row in the transaction that changes the data. The
+  relay of the service sends it.
+- **Consumers:** make each consumer idempotent. A message can arrive two times.
+- **Commits:** `type(scope): summary`, in the style of [Conventional Commits](https://www.conventionalcommits.org/).
+  The type is `feat`, `fix`, `refactor`, `test` or `docs`. The scope is the ADR (and its phase) or the area, for example
+  `feat(adr-0003/phase-1): …`, `fix(build): …`, `docs(adr-0003): …`.
