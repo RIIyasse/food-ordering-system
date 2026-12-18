@@ -1,9 +1,50 @@
 # Food Ordering System
 
-A food ordering back end made of four microservices in Kotlin and Spring Boot. A customer orders food from a restaurant.
-The system takes the payment, asks the restaurant to approve the order, and cancels and refunds the order if a step fails.
-The services do not call each other. They exchange events through Kafka, and Debezium sends each event from the
-database of the service that writes it.
+This project is the back end of a food ordering system. It has four **microservices** in **Kotlin** and **Spring Boot**.
+A customer orders food. The system takes the payment and asks the restaurant to approve the order. If a step fails, the
+system cancels the order and refunds the payment.
+
+The services do not call each other. They exchange messages through **Kafka**. The **saga** and **outbox** patterns keep
+their data consistent. Two methods can send the messages:
+
+| Method | How it works | Status |
+|---|---|---|
+| [**Pull**](#pull-method-scheduled-job) | A scheduled job reads the outbox every second. | In use on `master` |
+| [**Push**](#push-method-debezium-cdc) | Debezium detects each new message in the database log. | On the branch `feature/outbox-cdc-debezium` |
+
+## Pull method: scheduled job
+
+[![Pull method: a scheduled job in each service reads the outbox and sends the messages to Kafka](docs/diagrams/outbox-pull-simple.svg)](docs/diagrams/outbox-pull-simple.svg)
+
+Each service has a scheduled job (the relay). The job reads the outbox every second and sends the new messages to Kafka.
+**This method is in use on `master`.**
+
+1. The service saves its data and the message in one transaction. The message has the status `STARTED`.
+2. The relay reads a maximum of 50 messages and locks them (`FOR UPDATE SKIP LOCKED`). The relays of other replicas skip
+   the locked messages.
+3. The relay sends the messages to Kafka and waits for the acknowledgements.
+4. If Kafka acknowledges a message, its status becomes `COMPLETED`. If not, the relay tries again on the next run. After
+   10 attempts, the status becomes `FAILED`.
+
+- **Advantage:** the system needs no other component.
+- **Disadvantages:** each message can wait for 1 second. The relays query the database all the time.
+
+## Push method: Debezium (CDC)
+
+[![Push method: Debezium detects each new outbox message and sends it to Kafka](docs/diagrams/outbox-push-simple.svg)](docs/diagrams/outbox-push-simple.svg)
+
+Debezium reads the write-ahead log (WAL) of PostgreSQL. This technique is change data capture (CDC). Debezium detects each
+new message and sends it to Kafka. The services have no relay.
+**This method is on the branch `feature/outbox-cdc-debezium`. It is not on `master`.**
+
+1. The service saves its data and the message in one transaction.
+2. PostgreSQL writes the transaction to the WAL and pushes the new message to Debezium.
+3. Debezium selects the correct topic and sends the message to Kafka.
+4. If Debezium stops, it continues later from its last saved position.
+
+- **Advantages:** a message leaves after approximately 50 ms. There is no polling and no relay code.
+- **Disadvantages:** the team must operate one more component (Kafka Connect). If Debezium stops, the WAL uses more disk
+  space.
 
 ## Contents
 
@@ -336,6 +377,7 @@ Each service declares its module versions in `<service>/gradle.properties`.
 | [docs/saga.md](docs/saga.md) | The order saga: the events, the topics, the four scenarios and the failure cases |
 | [docs/outbox-cdc.md](docs/outbox-cdc.md) | How Debezium sends the outbox events, the pros and cons, how to operate it |
 | [docs/order-service-flows.md](docs/order-service-flows.md) | The flows inside order-service, its glossary and naming rules |
+| [docs/diagrams/](docs/diagrams/) | The outbox diagrams, pull and push. To change one, open its `.excalidraw` file in [Excalidraw](https://excalidraw.com) and export the SVG again. |
 | [docs/adr/](docs/adr/README.md) | Architecture decision records, with their status |
 | [docs/plans/](docs/plans/) | The work plan of each ADR |
 
