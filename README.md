@@ -1,9 +1,50 @@
 # Food Ordering System
 
-A food ordering back end made of four microservices in Kotlin and Spring Boot. A customer orders food from a restaurant.
-The system takes the payment, asks the restaurant to approve the order, and cancels and refunds the order if a step fails.
-The services do not call each other. They exchange events through Kafka. Each service writes its events to an outbox
-table, and a relay in the same service sends them to Kafka every second.
+This project is the back end of a food ordering system. It has four **microservices** in **Kotlin** and **Spring Boot**.
+A customer orders food. The system takes the payment and asks the restaurant to approve the order. If a step fails, the
+system cancels the order and refunds the payment.
+
+The services do not call each other. They exchange messages through **Kafka**. The **saga** and **outbox** patterns keep
+their data consistent. Two methods can send the messages:
+
+| Method | How it works | Status |
+|---|---|---|
+| [**Pull**](#pull-method-scheduled-job) | A scheduled job reads the outbox every second. | In use on `master` |
+| [**Push**](#push-method-debezium-cdc) | Debezium detects each new message in the database log. | On the branch `feature/outbox-cdc-debezium` |
+
+## Pull method: scheduled job
+
+[![Pull method: a scheduled job in each service reads the outbox and sends the messages to Kafka](docs/diagrams/outbox-pull-simple.svg)](docs/diagrams/outbox-pull-simple.svg)
+
+Each service has a scheduled job (the relay). The job reads the outbox every second and sends the new messages to Kafka.
+**This method is in use on `master`.**
+
+1. The service saves its data and the message in one transaction. The message has the status `STARTED`.
+2. The relay reads a maximum of 50 messages and locks them (`FOR UPDATE SKIP LOCKED`). The relays of other replicas skip
+   the locked messages.
+3. The relay sends the messages to Kafka and waits for the acknowledgements.
+4. If Kafka acknowledges a message, its status becomes `COMPLETED`. If not, the relay tries again on the next run. After
+   10 attempts, the status becomes `FAILED`.
+
+- **Advantage:** the system needs no other component.
+- **Disadvantages:** each message can wait for 1 second. The relays query the database all the time.
+
+## Push method: Debezium (CDC)
+
+[![Push method: Debezium detects each new outbox message and sends it to Kafka](docs/diagrams/outbox-push-simple.svg)](docs/diagrams/outbox-push-simple.svg)
+
+Debezium reads the write-ahead log (WAL) of PostgreSQL. This technique is change data capture (CDC). Debezium detects each
+new message and sends it to Kafka. The services have no relay.
+**This method is on the branch `feature/outbox-cdc-debezium`. It is not on `master`.**
+
+1. The service saves its data and the message in one transaction.
+2. PostgreSQL writes the transaction to the WAL and pushes the new message to Debezium.
+3. Debezium selects the correct topic and sends the message to Kafka.
+4. If Debezium stops, it continues later from its last saved position.
+
+- **Advantages:** a message leaves after approximately 50 ms. There is no polling and no relay code.
+- **Disadvantages:** the team must operate one more component (Kafka Connect). If Debezium stops, the WAL uses more disk
+  space.
 
 ## Contents
 
@@ -87,9 +128,8 @@ flowchart LR
   databases are split.
 - **Kafka topics:** `payment-request`, `payment-response`, `restaurant-approval-request`,
   `restaurant-approval-response`, `customer`. The messages are Avro, with their schemas in the Schema Registry.
-- **Outbox and relays:** each service writes its messages to its outbox tables as JSON, in the same transaction as its
-  data. A scheduled relay in the service reads the unsent rows every second, changes them into Avro and sends them to
-  Kafka. See [docs/saga.md](docs/saga.md) and [docs/order-service-flows.md](docs/order-service-flows.md).
+- **Outbox:** a service never sends a message directly to Kafka. It first saves the message in its database. See the
+  [pull method](#pull-method-scheduled-job).
 - **Deployment:** Kubernetes, the same images and manifests locally (kind) and in production (GKE, in progress)
   ([ADR-0003](docs/adr/0003-kubernetes-deployment.md)). The operators are Envoy Gateway (HTTP), CloudNativePG
   (PostgreSQL) and Strimzi (Kafka).
@@ -129,18 +169,15 @@ adapters/
 
 | Pattern | Where | Why |
 |---|---|---|
-| **Hexagonal architecture** (ports and adapters) | Every service | The domain and the use cases do not depend on Spring, the database or Kafka. You can test them alone. |
-| **Domain-driven design** | `*-domain` modules | Aggregates (`Order`, `Payment`, `Restaurant`) keep their own rules. Domain events (`OrderCreatedEvent`, ...) describe what happened. |
-| **Orchestrated saga** | order-service (`PaymentSagaStep`, `RestaurantApprovalSagaStep`) | One order needs work in three services, with no distributed transaction. order-service drives each step and starts the compensation (refund, cancel). See [docs/saga.md](docs/saga.md). |
-| **Transactional outbox** | `*_outbox` tables | The data and its message are written in the same transaction: either both exist, or neither does. In order-service, the outbox row is also the saga state. |
-| **Polling publisher (relay)** | `*OutboxRelay`, `@Scheduled` every second | Sends the `STARTED` rows, waits for Kafka's acknowledgements, then marks them `COMPLETED`. |
-| **Competing relays** | `claim`: `SELECT … FOR UPDATE SKIP LOCKED` | Each replica runs its relays. A relay skips the rows that another relay has locked, so a row is not sent two times at once. |
-| **Retry with a limit** | `attempts`, `outbox-relay.max-attempts` | A send without acknowledgement is tried again on the next run. After 10 attempts the row is `FAILED`. |
-| **Idempotent consumer** | Outbox status lookups, a unique index and a `version` | A relay can send a message two times. A repeated message never changes a saga two times. |
-| **Optimistic locking** | `version` columns | Two copies of one message at the same time: one wins, the other fails and is skipped. |
-| **Data replication** | `customer` topic → `"order".customers` | order-service validates the customer without a synchronous call ([ADR-0001](docs/adr/0001-sync-customer-data.md)). |
-| **Result type** | customer-service use cases | Expected failures (unknown customer) return `Err` and give `404`. Exceptions are only for technical failures. |
-| **Schema per service** | PostgreSQL schemas | Each service owns its data. The split into separate databases comes later. |
+| **Microservices** | Four services | Each service has one responsibility and owns its data (one PostgreSQL schema). |
+| **Clean Architecture** | The modules of each service | Dependencies point inwards, to the domain. The domain does not use Spring, the database or Kafka. |
+| **Hexagonal architecture** | Ports in `*-application`, adapters in `adapters/` | REST, Kafka, PostgreSQL and the LLM are adapters. You can replace an adapter and keep the domain. |
+| **Domain-driven design (DDD)** | `*-domain` modules | Aggregates (`Order`, `Payment`, `Restaurant`) keep their own rules. Domain events tell what happened. |
+| **Saga** (orchestrated) | order-service | order-service controls each step of the order. If a step fails, it starts the refund or the cancellation. See [docs/saga.md](docs/saga.md). |
+| **Transactional outbox** | `*_outbox` tables | One transaction saves the data and the message. Both exist, or neither exists. |
+| **Idempotent consumer** | Outbox status, unique index, `version` columns | A message can arrive two times. The second message changes nothing. |
+| **Data replication** | `customer` topic | order-service keeps a copy of the customers. It does not call customer-service ([ADR-0001](docs/adr/0001-sync-customer-data.md)). |
+| **Result type** | customer-service use cases | An expected failure (unknown customer) returns `Err` and gives `404`. Exceptions are only for technical failures. |
 
 ## Requirements
 
@@ -342,6 +379,7 @@ Each service declares its module versions in `<service>/gradle.properties`.
 |---|---|
 | [docs/saga.md](docs/saga.md) | The order saga: the events, the topics, the outbox, the four scenarios and the failure cases |
 | [docs/order-service-flows.md](docs/order-service-flows.md) | The flows inside order-service, its glossary (outbox, relay, cleaner) and naming rules |
+| [docs/diagrams/](docs/diagrams/) | The outbox diagrams, pull and push. To change one, open its `.excalidraw` file in [Excalidraw](https://excalidraw.com) and export the SVG again. |
 | [docs/adr/](docs/adr/README.md) | Architecture decision records, with their status |
 | [docs/plans/](docs/plans/) | The work plan of each ADR |
 
@@ -363,8 +401,7 @@ Each service declares its module versions in `<service>/gradle.properties`.
 - **A failed refund is not handled** (scenario 4 of [docs/saga.md](docs/saga.md)).
 - **Shared database.** order-service reads restaurant-service's view until the databases are split.
 - **Production:** the GKE deployment is still to do (PLAN-0003).
-- **Next step:** ADR-0004, on the branch `feature/outbox-cdc-debezium`, replaces the relays with Debezium (change data
-  capture from the WAL).
+- **Next step:** replace the relays with Debezium ([push method](#push-method-debezium-cdc), ADR-0004).
 
 ## Rules for contributors
 
